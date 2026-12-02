@@ -3,11 +3,19 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.models.booking import Booking, EscrowAuthorization
+from app.models.offer import Offer
+from app.models.voyage import VoyageLeg
 from app.models.enums import BookingStatus, CaptureTrigger, EscrowStatus
 from app.services.pricing import compute_price_breakdown
 
 
 class EscrowTransitionError(Exception):
+    def __init__(self, message: str):
+        self.message = message
+        super().__init__(message)
+
+
+class BerthCapacityError(Exception):
     def __init__(self, message: str):
         self.message = message
         super().__init__(message)
@@ -29,6 +37,22 @@ def _transition(escrow: EscrowAuthorization, new_status: EscrowStatus) -> None:
     escrow.status = new_status
 
 
+def _reserve_berths(db: Session, offer_id: str, berths_reserved: int) -> None:
+    if berths_reserved < 1:
+        raise BerthCapacityError("At least one berth must be reserved.")
+    offer = db.query(Offer).filter(Offer.id == offer_id).first()
+    if not offer or not offer.voyage_leg_id:
+        return
+    leg = db.get(VoyageLeg, offer.voyage_leg_id)
+    if leg is None:
+        return
+    if leg.berths_left < berths_reserved:
+        raise BerthCapacityError(
+            f"Requested {berths_reserved} berth(s) but only {leg.berths_left} remaining."
+        )
+    leg.berths_left -= berths_reserved
+
+
 def create_booking_with_escrow(
     db: Session,
     booking_id: str,
@@ -36,7 +60,9 @@ def create_booking_with_escrow(
     guest_name: str,
     base_amount_eur: float,
     capture_trigger: CaptureTrigger = CaptureTrigger.leg_departure,
+    berths_reserved: int = 1,
 ) -> tuple[Booking, EscrowAuthorization]:
+    _reserve_berths(db, offer_id, berths_reserved)
     breakdown = compute_price_breakdown(db, base_amount_eur)
     booking = Booking(
         id=booking_id,
