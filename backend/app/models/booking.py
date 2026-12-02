@@ -19,7 +19,9 @@ class Booking(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     offer: Mapped["Offer"] = relationship(back_populates="bookings")
-    escrow: Mapped["EscrowAuthorization | None"] = relationship(back_populates="booking", uselist=False)
+    escrow: Mapped["EscrowAuthorization | None"] = relationship(
+        back_populates="booking", uselist=False
+    )
 
 
 class EscrowAuthorization(Base):

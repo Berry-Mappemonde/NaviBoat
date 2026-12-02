@@ -1,15 +1,15 @@
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, init_db
-from app.money import eur_to_cents
 from app.models.enums import LegalMode, OfferType
 from app.models.offer import CostShareLedger, Offer
 from app.models.port import Port
 from app.models.tariff import TariffConfig
 from app.models.voyage import Voyage, VoyageLeg
+from app.money import eur_to_cents
 
 BERRY_TOTAL_NM = 38747
 BERRY_DEPARTURE = date(2027, 5, 15)
@@ -35,21 +35,42 @@ PORTS_SAMPLE = [
     ("port-mumbai", "Mumbai", "IN", 18.94, 72.84, "Maharashtra"),
     ("port-porto", "Porto", "PT", 41.15, -8.61, "Norte"),
     ("port-split", "Split", "HR", 43.51, 16.44, "Dalmatia"),
+    ("port-cannes", "Cannes", "FR", 43.5528, 7.0174, "Provence-Alpes-Côte d'Azur"),
     ("port-helsinki", "Helsinki", "FI", 60.17, 24.96, "Uusimaa"),
 ]
 
-BERRY_LEG_CHAIN = [
-    ("port-brest", "port-las-palmas", 1200),
-    ("port-las-palmas", "port-cape-town", 3500),
-    ("port-cape-town", "port-mauritius", 2200),
-    ("port-mauritius", "port-fremantle", 3200),
-    ("port-fremantle", "port-sydney", 2400),
-    ("port-sydney", "port-auckland", 1300),
-    ("port-auckland", "port-papeete", 2800),
-    ("port-papeete", "port-panama", 4200),
-    ("port-panama", "port-miami", 1100),
-    ("port-miami", "port-brest", 3800),
+# Leg distances scaled to BERRY_TOTAL_NM (no NAVIGUIDE import).
+_RAW_BERRY_LEG_DISTANCES = [
+    1200,
+    3500,
+    2200,
+    3200,
+    2400,
+    1300,
+    2800,
+    4200,
+    1100,
+    3800,
 ]
+_BERRY_SCALE = BERRY_TOTAL_NM / sum(_RAW_BERRY_LEG_DISTANCES)
+_BERRY_LEG_DISTANCES = [round(d * _BERRY_SCALE) for d in _RAW_BERRY_LEG_DISTANCES]
+_BERRY_LEG_DISTANCES[-1] += BERRY_TOTAL_NM - sum(_BERRY_LEG_DISTANCES)
+
+BERRY_LEG_CHAIN = [
+    ("port-brest", "port-las-palmas", _BERRY_LEG_DISTANCES[0]),
+    ("port-las-palmas", "port-cape-town", _BERRY_LEG_DISTANCES[1]),
+    ("port-cape-town", "port-mauritius", _BERRY_LEG_DISTANCES[2]),
+    ("port-mauritius", "port-fremantle", _BERRY_LEG_DISTANCES[3]),
+    ("port-fremantle", "port-sydney", _BERRY_LEG_DISTANCES[4]),
+    ("port-sydney", "port-auckland", _BERRY_LEG_DISTANCES[5]),
+    ("port-auckland", "port-papeete", _BERRY_LEG_DISTANCES[6]),
+    ("port-papeete", "port-panama", _BERRY_LEG_DISTANCES[7]),
+    ("port-panama", "port-miami", _BERRY_LEG_DISTANCES[8]),
+    ("port-miami", "port-brest", _BERRY_LEG_DISTANCES[9]),
+]
+
+BERRY_LEG_SPEED_KNOTS = 7.0
+BERRY_PORT_STAY_DAYS = 2
 
 
 def _seed_ports(db: Session) -> None:
@@ -103,9 +124,11 @@ def _seed_berry_voyage(db: Session) -> None:
     db.add(voyage)
     db.flush()
 
-    base_depart = datetime(2027, 5, 15, 10, 0, 0)
+    leg_depart = datetime(2027, 5, 15, 10, 0, 0)
     for idx, (origin, dest, dist) in enumerate(BERRY_LEG_CHAIN):
         leg_id = f"leg-berry-{idx + 1:02d}"
+        hours_at_sea = float(dist) / BERRY_LEG_SPEED_KNOTS
+        arrival_at = leg_depart + timedelta(hours=hours_at_sea)
         leg = VoyageLeg(
             id=leg_id,
             voyage_id=voyage.id,
@@ -113,10 +136,12 @@ def _seed_berry_voyage(db: Session) -> None:
             origin_port_id=origin,
             dest_port_id=dest,
             distance_nm=float(dist),
-            departure_at=base_depart,
+            departure_at=leg_depart,
+            arrival_eta=arrival_at,
             berths_total=BERRY_CREW,
             berths_left=max(0, BERRY_CREW - 1),
         )
+        leg_depart = arrival_at + timedelta(days=BERRY_PORT_STAY_DAYS)
         db.add(leg)
         db.flush()
         offer = Offer(
@@ -256,7 +281,7 @@ def _seed_sample_offers(db: Session) -> None:
             OfferType.skippered_charter,
             LegalMode.commercial_charter,
             "Voilier 50′ — Cannes avec skipper pro",
-            "port-split",
+            "port-cannes",
             "port-porto",
             1450.0,
             None,
@@ -318,7 +343,9 @@ def _seed_sample_offers(db: Session) -> None:
             origin_port_id=origin,
             dest_port_id=dest,
             base_amount_cents=eur_to_cents(price),
-            daily_cost_cap_per_person_cents=eur_to_cents(daily_cap) if daily_cap is not None else None,
+            daily_cost_cap_per_person_cents=(
+                eur_to_cents(daily_cap) if daily_cap is not None else None
+            ),
             zero_profit_acknowledged=lmode == LegalMode.co_navigation,
             skipper_equal_share=lmode == LegalMode.co_navigation,
             nuc_flag=nuc,

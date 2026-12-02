@@ -1,0 +1,78 @@
+[project]
+name = "naviboat-backend"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+]
+ignore = ["B008", "UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+"app/models/*" = ["E501"]
+"app/services/validation.py" = ["E501", "SIM102"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["app"]
+explicit_package_bases = true
+namespace_packages = true
+strict = false
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false
+check_untyped_defs = true
+no_implicit_optional = true
+show_error_codes = true
+plugins = []
+
+[[tool.mypy.overrides]]
+module = [
+    "app.seed.*",
+    "app.services.validation",
+    "app.database",
+    "app.models.*",
+    "app.api.routes.*",
+    "app.services.pricing",
+    "app.services.escrow",
+]
+disable_error_code = [
+    "attr-defined",
+    "operator",
+    "arg-type",
+    "call-overload",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+omit = [
+    "app/seed/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

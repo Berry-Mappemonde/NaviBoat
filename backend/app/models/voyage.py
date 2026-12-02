@@ -1,12 +1,10 @@
 from datetime import date, datetime
 
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
-
-from app.time_utils import utc_now
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-from app.models.enums import LegalMode, OfferType
+from app.time_utils import utc_now
 
 
 class Voyage(Base):

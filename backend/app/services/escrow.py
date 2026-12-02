@@ -1,12 +1,20 @@
-from sqlalchemy.orm import Session
-
 from app.models.booking import Booking, EscrowAuthorization
 from app.models.enums import BookingStatus, CaptureTrigger, EscrowStatus
+from app.models.offer import Offer
+from app.models.voyage import VoyageLeg
+from app.money import eur_to_cents
 from app.services.pricing import compute_price_breakdown_from_cents
 from app.time_utils import utc_now
+from sqlalchemy.orm import Session
 
 
 class EscrowTransitionError(Exception):
+    def __init__(self, message: str):
+        self.message = message
+        super().__init__(message)
+
+
+class BerthCapacityError(Exception):
     def __init__(self, message: str):
         self.message = message
         super().__init__(message)
@@ -24,8 +32,26 @@ ALLOWED_TRANSITIONS: dict[EscrowStatus, set[EscrowStatus]] = {
 def _transition(escrow: EscrowAuthorization, new_status: EscrowStatus) -> None:
     allowed = ALLOWED_TRANSITIONS.get(escrow.status, set())
     if new_status not in allowed:
-        raise EscrowTransitionError(f"Cannot transition escrow from {escrow.status.value} to {new_status.value}")
+        raise EscrowTransitionError(
+            f"Cannot transition escrow from {escrow.status.value} to {new_status.value}"
+        )
     escrow.status = new_status
+
+
+def _reserve_berths(db: Session, offer_id: str, berths_reserved: int) -> None:
+    if berths_reserved < 1:
+        raise BerthCapacityError("At least one berth must be reserved.")
+    offer = db.query(Offer).filter(Offer.id == offer_id).first()
+    if not offer or not offer.voyage_leg_id:
+        return
+    leg = db.get(VoyageLeg, offer.voyage_leg_id)
+    if leg is None:
+        return
+    if leg.berths_left < berths_reserved:
+        raise BerthCapacityError(
+            f"Requested {berths_reserved} berth(s) but only {leg.berths_left} remaining."
+        )
+    leg.berths_left -= berths_reserved
 
 
 def create_booking_with_escrow(
@@ -36,14 +62,14 @@ def create_booking_with_escrow(
     base_amount_eur: float | None = None,
     base_amount_cents: int | None = None,
     capture_trigger: CaptureTrigger = CaptureTrigger.leg_departure,
+    berths_reserved: int = 1,
 ) -> tuple[Booking, EscrowAuthorization]:
     if base_amount_cents is None:
-        from app.money import eur_to_cents
-
         if base_amount_eur is None:
             raise ValueError("base_amount_eur or base_amount_cents is required")
         base_amount_cents = eur_to_cents(base_amount_eur)
 
+    _reserve_berths(db, offer_id, berths_reserved)
     breakdown = compute_price_breakdown_from_cents(db, base_amount_cents)
     booking = Booking(
         id=booking_id,

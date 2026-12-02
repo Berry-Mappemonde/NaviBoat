@@ -9,6 +9,7 @@ from app.models.enums import CaptureTrigger
 from app.models.offer import Offer
 from app.schemas.common import BookingOut, EscrowOut, PriceBreakdownOut
 from app.services.escrow import (
+    BerthCapacityError,
     EscrowTransitionError,
     create_booking_with_escrow,
     on_leg_arrival,
@@ -25,6 +26,7 @@ class CreateBookingIn(BaseModel):
     offer_id: str
     guest_name: str = Field(..., min_length=1)
     capture_trigger: CaptureTrigger = CaptureTrigger.leg_departure
+    berths_reserved: int = Field(default=1, ge=1)
 
 
 class CreateBookingOut(BaseModel):
@@ -44,14 +46,18 @@ def create_booking(body: CreateBookingIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail=str(e)) from e
 
     booking_id = f"bkg_{uuid.uuid4().hex[:12]}"
-    booking, escrow = create_booking_with_escrow(
-        db,
-        booking_id=booking_id,
-        offer_id=offer.id,
-        guest_name=body.guest_name,
-        base_amount_eur=offer.base_amount_eur,
-        capture_trigger=body.capture_trigger,
-    )
+    try:
+        booking, escrow = create_booking_with_escrow(
+            db,
+            booking_id=booking_id,
+            offer_id=offer.id,
+            guest_name=body.guest_name,
+            base_amount_eur=offer.base_amount_eur,
+            capture_trigger=body.capture_trigger,
+            berths_reserved=body.berths_reserved,
+        )
+    except BerthCapacityError as e:
+        raise HTTPException(status_code=409, detail=e.message) from e
     bd = compute_price_breakdown(db, offer.base_amount_eur)
     return CreateBookingOut(
         booking=BookingOut.model_validate(booking),

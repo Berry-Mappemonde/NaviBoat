@@ -15,7 +15,10 @@ def engine_connect_args(database_url: str) -> dict:
     return {}
 
 
-engine = create_engine(settings.database_url, connect_args=engine_connect_args(settings.database_url))
+engine = create_engine(
+    settings.database_url,
+    connect_args=engine_connect_args(settings.database_url),
+)
 
 
 @event.listens_for(engine, "connect")
