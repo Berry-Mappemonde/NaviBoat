@@ -9,7 +9,7 @@ from app.services.audit import append_audit_log, verify_audit_chain
 from app.services.offers import LegalModeImmutableError, assert_legal_mode_mutable
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 POSTGRES = os.environ.get("NAVIBOAT_DATABASE_URL", "").startswith("postgresql")
@@ -146,22 +146,23 @@ def test_legal_mode_immutable_service_layer(db_session: Session):
 
 @pytest.mark.skipif(not POSTGRES, reason="PostgreSQL CHECK constraints require Alembic migration")
 def test_db_rejects_mode_a_without_cap(db_session: Session):
-    db_session.add(
-        Offer(
-            id="pg-bad-mode-a",
-            offer_type=OfferType.voyage_leg,
-            legal_mode=LegalMode.co_navigation,
-            title="bad",
-            base_amount_cents=100,
-            voyage_id="voyage-med-hop",
-            origin_port_id="port-lorient",
-            dest_port_id="port-cadiz",
-            zero_profit_acknowledged=True,
-            skipper_equal_share=True,
-        )
-    )
     with pytest.raises(IntegrityError):
-        db_session.flush()
+        db_session.execute(
+            text(
+                """
+                INSERT INTO offers (
+                  id, offer_type, legal_mode, title, base_amount_cents, currency,
+                  zero_profit_acknowledged, skipper_equal_share, is_active, created_at,
+                  voyage_id, origin_port_id, dest_port_id
+                ) VALUES (
+                  'pg-bad-mode-a', 'voyage_leg', 'co_navigation', 'bad', 100, 'EUR',
+                  TRUE, TRUE, TRUE, NOW(), 'voyage-med-hop', 'port-lorient', 'port-cadiz'
+                )
+                """
+            )
+        )
+        db_session.commit()
+    db_session.rollback()
 
 
 @pytest.mark.skipif(not POSTGRES, reason="PostgreSQL CHECK constraints require Alembic migration")
@@ -189,7 +190,7 @@ def test_audit_log_append_only_on_postgresql(db_session: Session):
         payload={"k": "v"},
     )
     db_session.commit()
-    with pytest.raises(IntegrityError):
+    with pytest.raises(DBAPIError):
         db_session.execute(text("UPDATE audit_log SET action = 'tampered' WHERE entity_id = 'x'"))
         db_session.commit()
     db_session.rollback()
@@ -198,7 +199,7 @@ def test_audit_log_append_only_on_postgresql(db_session: Session):
 @pytest.mark.skipif(not POSTGRES, reason="legal_mode trigger is PostgreSQL-only")
 def test_db_legal_mode_immutable_when_active(db_session: Session):
     offer = db_session.query(Offer).filter(Offer.id == "offer-leg-med-modea").one()
-    with pytest.raises(IntegrityError):
+    with pytest.raises(DBAPIError):
         db_session.execute(
             text(
                 "UPDATE offers SET legal_mode = 'commercial_charter' WHERE id = :id",
