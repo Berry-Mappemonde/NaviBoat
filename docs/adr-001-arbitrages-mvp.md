@@ -1,121 +1,121 @@
-# ADR-001 — Arbitrages MVP NaviBoat
+# ADR-001 — NaviBoat MVP decisions
 
-| Champ | Valeur |
+| Field | Value |
 | --- | --- |
-| Statut | Accepté |
-| Date | 2 décembre 2026 (heure de Toronto, UTC-5) |
-| Décideur | Clément Filisetti |
-| Dépôt | [Berry-Mappemonde/NaviBoat](https://github.com/Berry-Mappemonde/NaviBoat) |
-| Relie | [Cahier des charges MVP](cahier-des-charges-mvp.md) |
+| Status | Accepted |
+| Date | 2 December 2026 (Toronto time, UTC−5) |
+| Decider | Clément Filisetti |
+| Repository | [Berry-Mappemonde/NaviBoat](https://github.com/Berry-Mappemonde/NaviBoat) |
+| Related | [MVP product specification](cahier-des-charges-mvp.md) |
 
-Cet ADR acte les quatre arbitrages de la Phase 1. Il prévaut, sur ces quatre points, sur les options encore ouvertes du cahier des charges du 2 décembre 2026.
-
----
-
-## Contexte
-
-Le cahier des charges MVP décrivait NaviBoat comme un « Uber de la circumnavigation », à la croisée de trois familles de mécaniques : le catalogue, la caution et le contrat des places de marché type SamBoat / Click&Boat ; la confiance et la carte d’abord d’Airbnb ; le trajet découpé en sous-trajets de BlaBlaCar, avec matching et suivi de type Uber.
-
-Quatre choix restaient ouverts avant d’écrire la première ligne :
-
-1. le produit prioritaire de la Phase 1 (coque nue, cabine, legs d’équipage, ou hybride réduit) ;
-2. le cadre légal d’ouverture (Mode A seul, Mode B seul, ou les deux) ;
-3. le périmètre géographique (un ou deux bassins pilotes, versus une couverture plus large) ;
-4. le modèle de monétisation (commission mixte, frais passager type BlaBlaCar, ou adhésion).
-
-Clément Filisetti a tranché ces quatre points le 2 décembre 2026. La ligne directrice est volontairement ambitieuse : couvrir tout le spectre d’offres dès le premier jour, ouvrir les deux régimes juridiques en les séparant nettement, viser le monde entier en s’appuyant sur Blue Intelligence, et adopter une tarification d’acquisition au prix coûtant.
-
-Les actifs à réutiliser sans les dupliquer restent Blue Intelligence (31 780 marinas, 4 195 aires marines protégées, 285 ZEE), NAVIGUIDE Simulator (routage, météo, fiches d’escales) et BI Escales (autorisation puis capture conditionnelle au départ d’une bordée ou à l’arrivée d’une escale).
+This ADR records the four Phase 1 decisions. On these four points, it overrides any options still open in the product specification of 2 December 2026.
 
 ---
 
-## Décisions actées
+## Context
 
-### Arbitrage 1 — Produit Phase 1 : hybride complet sur tout le spectre
+The MVP product specification described NaviBoat as an “Uber of circumnavigation,” at the intersection of three mechanic families: catalog, deposit, and contract patterns from SamBoat / Click&Boat-style marketplaces; Airbnb’s trust and map-first UX; and BlaBlaCar-style sub-trip segmentation with Uber-like matching and tracking.
 
-La Phase 1 n’est pas un sous-ensemble volontairement réduit. Elle couvre **tout le range**, d’un copycat fonctionnel de SamBoat jusqu’au voyage multi-escales :
+Four choices remained open before writing the first line:
 
-- location de bateau entier / coque nue, à la journée ou à la croisière ;
-- location à la cabine, avec skipper professionnel ;
-- legs et étapes de grande croisière et de circumnavigation (mode BlaBlaCar maritime), avec places ou couchettes restantes par segment.
+1. the priority Phase 1 product (bare hull, cabin, crew legs, or a reduced hybrid);
+2. the opening legal framework (Mode A only, Mode B only, or both);
+3. geographic scope (one or two pilot basins versus broader coverage);
+4. the monetization model (mixed commission, BlaBlaCar-style passenger fees, or membership).
 
-Une seule entité unifiée `Listing` / `Offer` typée porte ces offres :
+Clément Filisetti decided these four points on 2 December 2026. The guiding line is deliberately ambitious: cover the full offer spectrum from day one, open both legal regimes with strict separation, target worldwide coverage backed by Blue Intelligence, and adopt cost-priced acquisition fees.
 
-| `offer_type` | Intention produit |
+Assets to reuse without duplicating remain Blue Intelligence (31,780 marinas, 4,195 marine protected areas, 285 EEZs), NAVIGUIDE Simulator (routing, weather, port briefs), and BI Escales (authorization then conditional capture at watch departure or port arrival).
+
+---
+
+## Recorded decisions
+
+### Decision 1 — Phase 1 product: full hybrid across the spectrum
+
+Phase 1 is not a deliberately reduced subset. It covers **the full range**, from a functional SamBoat copy through multi-leg voyage:
+
+- whole-boat / bare-hull rental, day trip or cruise;
+- cabin rental with a professional skipper;
+- long-cruise and circumnavigation legs and stages (maritime BlaBlaCar mode), with berths or bunks remaining per segment.
+
+A single unified typed `Listing` / `Offer` entity carries these offers:
+
+| `offer_type` | Product intent |
 | --- | --- |
-| `bareboat` | Location du bateau entier, sans skipper fourni par l’offre (coque nue). |
-| `skippered_charter` | Location du bateau entier avec skipper professionnel. |
-| `cabin` | Location d’une cabine ou d’un poste à bord, typiquement sur un charter. |
-| `voyage_leg` | Segment A → B d’un voyage plus long (grande croisière ou circumnavigation). |
+| `bareboat` | Whole-boat rental without a skipper supplied by the offer (bare hull). |
+| `skippered_charter` | Whole-boat rental with a professional skipper. |
+| `cabin` | Cabin or berth on board, typically on a charter. |
+| `voyage_leg` | Segment A → B of a longer voyage (long cruise or circumnavigation). |
 
-Toutes les offres partagent le même moteur de carte et de recherche, le même calendrier de disponibilité, le même séquestre et le même système d’avis. La typologie change les règles de conformité, le pricing et le parcours de réservation, pas la plateforme sous-jacente.
+All offers share the same map/search engine, availability calendar, escrow, and review system. Offer type changes compliance rules, pricing, and booking flow—not the underlying platform.
 
-### Arbitrage 2 — Cadre légal : Mode A et Mode B ouverts ensemble dès le départ
+### Decision 2 — Legal framework: Mode A and Mode B open together from day one
 
-Les deux régimes sont ouverts dès le jour 1. Ce n’est pas un report du Mode A. En revanche, l’ouverture conjointe n’autorise **aucune ambiguïté** entre partage de frais et activité commerciale.
+Both regimes are open from day 1. This is not deferring Mode A. However, opening both together allows **no ambiguity** between cost-sharing and commercial activity.
 
-**Mode A — co-navigation / caisse de bord**
+**Mode A — co-navigation / ship’s cash box**
 
-- partage strict des frais réels de la sortie ou du leg ;
-- quote-part du chef de bord incluse ;
-- zéro bénéfice pour le chef de bord ou le propriétaire au titre de la navigation ;
-- plafond de frais par jour et par personne **affiché et tracé** (ledger avec justificatifs).
+- strict sharing of real costs for the outing or leg;
+- skipper’s share included;
+- zero profit for the skipper or owner from navigation;
+- per-day, per-person cost cap **displayed and audited** (ledger with receipts).
 
-**Mode B — charter commercial**
+**Mode B — commercial charter**
 
-- loueur professionnel, ou particulier s’appuyant sur un skipper diplômé (capitaine 200 ou BACPN, ou titre étranger reconnu selon le pavillon) ;
-- navire à utilisation commerciale (NUC) ou équivalent pavillon ;
-- assurance responsabilité civile passagers ;
-- contrat de location dématérialisé, caution et états des lieux lorsque l’offre le requiert.
+- professional lessor, or private owner with a qualified skipper (Capitaine 200 or BACPN (Brevet d’aptitude à la conduite des petits navires — small-craft competency certificate), or foreign title recognized for the flag);
+- NUC (Navire à Utilisation Commerciale — commercial-use vessel) or flag equivalent;
+- passenger third-party liability insurance;
+- dematerialized charter contract, deposit, and condition reports when the offer requires them.
 
-La séparation est **explicite** dans le schéma de données (`legal_mode`), dans l’interface (libellés, mentions légales, parcours de publication) et dans les flux de paiement et de facturation. Une même fiche ne peut pas basculer implicitement d’un régime à l’autre, ni présenter un « loyer » comme une caisse de bord.
+Separation is **explicit** in the data schema (`legal_mode`), in the UI (labels, legal notices, publish flows), and in payment and billing flows. A single listing cannot implicitly switch regimes or present “rent” as a ship’s cash box.
 
-Le typage d’offre et le régime juridique sont liés, mais pas fusionnés :
+Offer typing and legal regime are linked but not merged:
 
-- `bareboat` et `skippered_charter` relèvent du Mode B ;
-- `cabin` relève du Mode B ;
-- `voyage_leg` peut être Mode A (équipier en partage de frais) ou Mode B (cabine ou poste commercial sur un leg) — le champ `legal_mode` est alors obligatoire et visible.
+- `bareboat` and `skippered_charter` are Mode B;
+- `cabin` is Mode B;
+- `voyage_leg` may be Mode A (crew cost-sharing) or Mode B (commercial cabin or berth on a leg)—then `legal_mode` is mandatory and visible.
 
-### Arbitrage 3 — Couverture géographique : monde entier dès le jour 1, plus vitrine Berry-Mappemonde
+### Decision 3 — Geographic coverage: worldwide from day 1, plus Berry-Mappemonde showcase
 
-Pas de bassin pilote fermé. La carte est mondiale dès le lancement, en s’appuyant sur les **31 780 marinas**, **4 195 aires marines protégées** et **285 ZEE** de Blue Intelligence. L’absence d’annonces dans une zone ne doit pas vider la carte : les ports, AMP et formalités restent consultables.
+No closed pilot basin. The map is global at launch, backed by Blue Intelligence’s **31,780 marinas**, **4,195 marine protected areas**, and **285 EEZs**. A zone with no listings must not empty the map: ports, MPAs, and formalities remain browsable.
 
-En parallèle, NaviBoat met en avant, éditorialement et fonctionnellement, la **route officielle de l’expédition Berry-Mappemonde** comme voyage vitrine inaugural multi-escales :
+In parallel, NaviBoat highlights, editorially and in product, the **official Berry-Mappemonde expedition route** as the inaugural multi-leg showcase voyage:
 
-- 38 747 milles nautiques ;
-- départ le 15 mai 2027 ;
-- équipage de 6.
+- **38,747 nautical miles**;
+- departure **15 May 2027**;
+- **crew of 6**.
 
-Cette route sert de premier inventaire vivant (legs, escales, fenêtres météo, formalités), de démonstrateur du matching et du séquestre par étape, et de récit d’acquisition. Elle n’est pas une limitation géographique : elle s’inscrit dans la carte mondiale, elle ne la remplace pas.
+This route serves as the first living inventory (legs, ports of call, weather windows, formalities), as a demonstrator of per-leg matching and escrow, and as an acquisition story. It is not a geographic limitation: it sits on the world map; it does not replace it.
 
-### Arbitrage 4 — Tarification ultra-agressive : prix coûtant + 0,01 €
+### Decision 4 — Aggressive pricing: cost + €0.01
 
-Politique d’acquisition volontairement agressive, avec pour cible d’être 10 à 20 fois moins cher que SamBoat, Click&Boat ou Airbnb sur la part prélevée par la plateforme.
+Deliberately aggressive acquisition policy, targeting 10–20× lower platform take than SamBoat, Click&Boat, or Airbnb.
 
-Au démarrage :
+At launch:
 
-- **zéro marge plateforme** ;
-- répercussion **transparente** des seuls frais réels de paiement et de séquestre (Stripe Connect, PayPal ou PSP équivalent) ;
-- **0,01 €** (un centime) de frais NaviBoat par transaction.
+- **zero platform margin**;
+- **transparent** pass-through of real payment and escrow fees only (Stripe Connect, PayPal, or equivalent PSP);
+- **€0.01** (one cent) NaviBoat fee per transaction.
 
-Le checkout affiche une ventilation claire : prix de l’offre ou quote-part de caisse de bord, frais PSP, frais NaviBoat de 0,01 €, total. Les paramètres (montant fixe NaviBoat, mode de répercussion des frais PSP, éventuellement un taux futur) vivent dans une **table tarifaire** et/ou des variables de configuration, afin de pouvoir les ajuster plus tard sans refactoring du moteur de paiement.
+Checkout shows a clear breakdown: offer price or cash-box share, PSP fees, €0.01 NaviBoat fee, total. Parameters (fixed NaviBoat amount, PSP pass-through mode, optional future rate) live in a **tariff table** and/or configuration variables so they can be adjusted later without refactoring the payment engine.
 
-L’objectif de la Phase 1 n’est pas la rentabilité. C’est la liquidité et la clarté des prix.
+Phase 1 goal is not profitability. It is liquidity and price clarity.
 
 ---
 
-## Conséquences techniques
+## Technical consequences
 
-### Modèle de données
+### Data model
 
-Prévoir une entité unique `Listing` / `Offer`, plutôt que quatre micro-produits disjoints :
+Plan a single `Listing` / `Offer` entity rather than four disjoint micro-products:
 
 ```text
 Offer
   offer_type: bareboat | skippered_charter | cabin | voyage_leg
   legal_mode: cost_share | commercial          -- Mode A | Mode B
   vessel_id, skipper_id?, voyage_id?
-  origin_port_id, dest_port_id?                -- dest obligatoire si voyage_leg
+  origin_port_id, dest_port_id?                -- dest required if voyage_leg
   availability / calendar
   price_or_cost_share_cap
   compliance: nuc_flag, skipper_ticket, passenger_liability_insurance
@@ -123,68 +123,68 @@ Offer
 
 Voyage
   title, planned_route (NAVIGUIDE)
-  showcase_flag                                -- ex. route Berry-Mappemonde
+  showcase_flag                                -- e.g. Berry-Mappemonde route
   legs[] → Offer(offer_type = voyage_leg)
 
-CostShareLedger                                -- Mode A uniquement
+CostShareLedger                                -- Mode A only
   daily_cap_per_person, items[], receipts[]
   skipper_share, crew_shares[], cap_respected
 
 TariffConfig
-  naviboat_fee_amount                          -- 0.01 EUR au lancement
+  naviboat_fee_amount                          -- 0.01 EUR at launch
   naviboat_fee_currency
   psp_fee_passthrough: true
   effective_from / effective_to
 ```
 
-Contraintes à encoder en base, pas seulement en UI :
+Constraints to encode in the database, not only in the UI:
 
-- `skippered_charter` impose `legal_mode = commercial` et un skipper dont le titre est vérifié ;
-- `cost_share` interdit tout champ de « loyer » ou de commission capitaine ; le prix affiché est un plafond de participation, soldé sur ledger ;
-- `voyage_leg` exige une origine, une destination et un rattachement à un `Voyage` ;
-- les 31 780 ports Blue Intelligence, les AMP et les ZEE sont des référentiels liés, pas une copie morte.
+- `skippered_charter` requires `legal_mode = commercial` and a skipper with verified credentials;
+- `cost_share` forbids any “rent” or skipper commission field; displayed price is a participation cap, settled on the ledger;
+- `voyage_leg` requires origin, destination, and attachment to a `Voyage`;
+- Blue Intelligence’s 31,780 ports, MPAs, and EEZs are linked reference data, not a dead copy.
 
-### Paiement
+### Payment
 
-Le flux reste celui de BI Escales, commun à toutes les typologies : autorisation à la réservation, capture au départ du leg ou au check-in, versement à J+1 sauf litige.
+Flow remains BI Escales, common to all types: authorization on booking, capture at leg departure or check-in, payout at D+1 unless disputed.
 
-Conséquences spécifiques de l’arbitrage 4 :
+Specific consequences of decision 4:
 
-- le moteur de pricing calcule `total = montant_offre_ou_quote_part + frais_psp_réels + naviboat_fee` ;
-- `naviboat_fee` vaut 0,01 € au lancement, lu dans `TariffConfig`, jamais écrit en dur dans les contrôleurs ;
-- le checkout et la facture détaillent les trois composantes ;
-- Mode A : séquestre de la participation plafonnée, régularisation après ledger, pas de facture de prestation de transport ;
-- Mode B : contrat commercial, caution (empreinte proche du check-in, fenêtre carte typiquement 7 jours), facture de location ou de charter ;
-- les fonds transitent par un PSP agréé (Stripe Connect ou équivalent) ; NaviBoat ne les détient pas en propre.
+- pricing engine computes `total = offer_amount_or_share + real_psp_fees + naviboat_fee`;
+- `naviboat_fee` is €0.01 at launch, read from `TariffConfig`, never hard-coded in controllers;
+- checkout and invoice detail all three components;
+- Mode A: escrow of capped participation, settlement after ledger, no transport service invoice;
+- Mode B: commercial contract, deposit (card hold near check-in, typically 7-day window), rental or charter invoice;
+- funds flow through a licensed PSP (Stripe Connect or equivalent); NaviBoat does not hold them directly.
 
 ### UX
 
-- Une seule recherche carte-d’abord, monde entier, branchée sur Leaflet et Blue Intelligence, avec filtres `offer_type` et `legal_mode`.
-- Chaque fiche affiche de façon non compactable le régime juridique (« Partage de frais — co-navigation » ou « Offre commerciale — charter / location ») et, en Mode A, le plafond par jour et par personne.
-- La route officielle Berry-Mappemonde (38 747 milles nautiques, départ le 15 mai 2027, équipage de 6) a une vitrine dédiée (itinéraire, legs, escales, météo NAVIGUIDE, formalités) et reste réservable comme les autres voyages.
-- Sur une zone sans offre, la carte continue d’afficher ports, AMP et ZEE, plutôt qu’un état vide.
-- Le checkout montre la ventilation prix coûtant + frais PSP + 0,01 € avant toute confirmation.
+- Single map-first search, worldwide, wired to Leaflet and Blue Intelligence, with `offer_type` and `legal_mode` filters.
+- Each listing prominently shows legal regime (“Cost-sharing — co-navigation” or “Commercial offer — charter / rental”); in Mode A, per-day, per-person cap.
+- Official Berry-Mappemonde route (**38,747 nautical miles**, departure **15 May 2027**, **crew of 6**) has a dedicated showcase (itinerary, legs, ports, NAVIGUIDE weather, formalities) and is bookable like other voyages.
+- In a zone with no offer, the map still shows ports, MPAs, and EEZs rather than an empty state.
+- Checkout shows cost + PSP fees + €0.01 breakdown before confirmation.
 
-### Légal
+### Legal
 
-- NaviBoat reste un intermédiaire de mise en relation, pas un loueur ni un transporteur.
-- L’ouverture simultanée des Modes A et B renforce, au lieu de l’atténuer, l’obligation de traçabilité : deux parcours de publication, deux jeux de pièces justificatives, deux modèles de contrat, deux typologies de facture.
-- Mode A : plafonds, ledger, quote-part du chef de bord, interdiction du bénéfice ; s’aligner sur le flyer du secrétariat d’État chargé de la Mer (juillet 2024) et sur l’article L. 3132-1 du code des transports pour le principe de non-rémunération.
-- Mode B : titres du navire (NUC ou équivalent), brevet du skipper (capitaine 200 / BACPN ou titre reconnu), assurance RC passagers, contrat dématérialisé.
-- DPI-DAC7 demeure applicable dès lors qu’il y a location de moyen de transport ; le Mode A, s’il reste un pur partage de frais, doit être qualifié avec un conseil et déclaré ou exclu selon cette qualification, sans improvisation produit.
-- L’immatriculation ORIAS n’est requise que si NaviBoat intermédie de l’assurance. La Phase 1 peut exiger la police du propriétaire ou un partenariat courtier, sans porter le risque.
+- NaviBoat remains a matching intermediary, not a lessor or carrier.
+- Opening Modes A and B together increases—not reduces—the need for traceability: two publish flows, two document sets, two contract models, two invoice types.
+- Mode A: caps, ledger, skipper share, profit prohibition; align with the French Secretary of State for the Sea flyer (July 2024) and transport code article L. 3132-1 on non-remuneration principle.
+- Mode B: vessel title (NUC or equivalent), skipper certificate (Capitaine 200 / BACPN or recognized title), passenger liability insurance, dematerialized contract.
+- DAC7 applies when transport means are rented; Mode A, if pure cost-sharing, must be qualified with counsel and declared or excluded per that qualification—no product improvisation.
+- ORIAS registration is required only if NaviBoat intermediates insurance. Phase 1 may require owner policy or broker partnership without carrying risk.
 
 ---
 
-## Garde-fous opérationnels
+## Operational guardrails
 
-- Ne jamais fusionner Mode A et Mode B dans une même fiche, un même libellé de prix ou une même facture.
-- Ne jamais présenter un skipper rémunéré, une location de coque ou une cabine tarifée comme de la co-navigation.
-- Afficher et journaliser le plafond Mode A ; bloquer la publication ou le checkout si le plafond est dépassé ou si la quote-part du chef de bord est absente.
-- Exiger et stocker, en Mode B, les preuves de titre du navire, de diplôme du skipper et d’assurance RC passagers avant toute réservation confirmée (`skippered_charter`, `cabin`, et `voyage_leg` commercial).
-- N’écrire aucun frais NaviBoat en dur : toute évolution (y compris l’abandon du centime) passe par `TariffConfig`.
-- Répercuter les frais PSP au réel, avec un arrondi documenté, et les afficher au centime près.
-- Ne pas limiter la recherche à un bassin ; utiliser Blue Intelligence comme fond de carte mondial dès le premier déploiement.
-- Traiter la route Berry-Mappemonde comme vitrine inaugurale (38 747 milles nautiques, départ le 15 mai 2027, équipage de 6), sans en faire le seul inventaire.
-- Dans le produit, le marketing et la documentation, n’utiliser que les chiffres officiels actés ici pour l’expédition (38 747 milles nautiques, 15 mai 2027, équipage de 6) et ceux de Blue Intelligence (31 780 marinas, 4 195 AMP, 285 ZEE).
-- Ne pas porter le risque d’assurance en propre au lancement, ne pas détenir les fonds des utilisateurs hors PSP agréé, et ne pas scrappeur les annonces ou les API privées des plateformes concurrentes.
+- Never merge Mode A and Mode B in the same listing, price label, or invoice.
+- Never present a paid skipper, hull rental, or priced cabin as co-navigation.
+- Display and log Mode A cap; block publish or checkout if cap exceeded or skipper share missing.
+- Require and store, in Mode B, proof of vessel title, skipper credentials, and passenger liability insurance before confirmed booking (`skippered_charter`, `cabin`, and commercial `voyage_leg`).
+- Do not hard-code any NaviBoat fee; any change (including dropping the one-cent fee) goes through `TariffConfig`.
+- Pass through real PSP fees with documented rounding, displayed to the cent.
+- Do not limit search to a basin; use Blue Intelligence as the world map layer from first deploy.
+- Treat the Berry-Mappemonde route as inaugural showcase (**38,747 nautical miles**, departure **15 May 2027**, **crew of 6**), not the only inventory.
+- In product, marketing, and documentation, use only official figures here for the expedition (**38,747 nautical miles**, **15 May 2027**, **crew of 6**) and Blue Intelligence (**31,780 marinas**, **4,195 MPAs**, **285 EEZs**).
+- Do not carry insurance risk at launch, do not hold user funds outside a licensed PSP, and do not scrape competitor listings or private APIs.

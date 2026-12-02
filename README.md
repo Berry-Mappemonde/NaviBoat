@@ -1,48 +1,48 @@
 # NaviBoat
 
-**NaviBoat** est le « Uber de la circumnavigation » : une place de marché de voyage multi-escales qui met en relation capitaines, équipiers et, le cas échéant, locataires de cabine ou de coque, étape par étape.
+**NaviBoat** is the “Uber of circumnavigation”: a multi-leg voyage marketplace that connects skippers, crew, and—where applicable—cabin or hull renters, one leg at a time.
 
-Ce n’est pas un clone de SamBoat. Le marché de la location de bateaux est déjà consolidé (Click&Boat Group, SamBoat / Dream Yacht Group, fusion Boatsetter × GetMyBoat). NaviBoat se distingue par le **trajet découpé en legs**, le matching capitaine ↔ équipier, la carte maritime intelligente, les formalités et la météo par escale, et un **paiement séquestre capturé au départ de chaque étape**. Dès la Phase 1, le produit couvre tout le spectre : coque nue, charter avec skipper, cabine, et legs de grande croisière.
+This is not a SamBoat clone. The boat-rental market is already consolidated (Click&Boat Group, SamBoat / Dream Yacht Group, Boatsetter × GetMyBoat merger). NaviBoat stands out through **legs as first-class segments**, skipper ↔ crew matching, a smart nautical map, formalities and weather per stop, and **escrow captured at the start of each leg**. From Phase 1, the product covers the full spectrum: bare hull, skippered charter, cabin, and long-cruise legs.
 
-## Synergie avec les actifs existants
+## Synergy with existing assets
 
-NaviBoat s’appuie sur les briques déjà construites par Clément Filisetti (NAVIGUIDE / Blue Intelligence / Berry-Mappemonde) :
+NaviBoat builds on blocks already created by Clément Filisetti (NAVIGUIDE / Blue Intelligence / Berry-Mappemonde):
 
-- **Blue Intelligence** : 31 780 marinas, 4 195 aires marines protégées, 285 ZEE, pour ancrer chaque leg à un vrai port et signaler les zones sensibles.
-- **NAVIGUIDE Simulator** : routage océanique, météo et fiches d’escales, pour donner à chaque étape une fenêtre de navigation et une ETA.
-- **BI Escales** : autorisation puis capture conditionnelle au départ d’une bordée ou à l’arrivée d’une escale.
+- **Blue Intelligence**: 31,780 marinas, 4,195 marine protected areas (MPAs), 285 EEZs, to anchor each leg to a real port and flag sensitive zones.
+- **NAVIGUIDE Simulator**: ocean routing, weather, and port briefs, to give each leg a weather window and ETA.
+- **BI Escales**: authorization then conditional capture at departure of a watch or arrival at a port of call.
 
-Stack visée pour le MVP : FastAPI, PostgreSQL/PostGIS, React/Leaflet, Stripe Connect.
+Target stack for the MVP: FastAPI, PostgreSQL/PostGIS, React/Leaflet, Stripe Connect.
 
 ## Documents
 
-- Cahier des charges MVP (analyse publique sourcée, 2 décembre 2026, heure de Toronto, UTC-5) : [`docs/cahier-des-charges-mvp.md`](docs/cahier-des-charges-mvp.md)
-- Arbitrages Phase 1 actés le 2 décembre 2026 : [`docs/adr-001-arbitrages-mvp.md`](docs/adr-001-arbitrages-mvp.md)
-- Page interactive du cahier des charges : [Uber de la circumnavigation — cahier des charges MVP](https://cursor.com/canvas/store-44a3dc71-7ec9-4b11-9a75-a8cdae45cc03/6ba72ef5-bb7a-48a0-82ab-04f98226348f)
+- MVP product specification (sourced public analysis, 2 December 2026, Toronto time, UTC−5): [`docs/cahier-des-charges-mvp.md`](docs/cahier-des-charges-mvp.md)
+- Phase 1 decisions recorded on 2 December 2026: [`docs/adr-001-arbitrages-mvp.md`](docs/adr-001-arbitrages-mvp.md)
+- Interactive specification page: [Uber of circumnavigation — MVP product specification](https://cursor.com/canvas/store-44a3dc71-7ec9-4b11-9a75-a8cdae45cc03/6ba72ef5-bb7a-48a0-82ab-04f98226348f)
 
-Le cahier des charges et l’ADR-001 séparent nettement deux régimes juridiques, ouverts ensemble dès le départ, à ne jamais mélanger dans une même fiche, un même prix ou une même facture :
+The product specification and ADR-001 clearly separate two legal regimes, both open from day one—never mixed in the same listing, price, or invoice:
 
-- **Mode A** — co-navigation / caisse de bord (partage strict de frais, zéro bénéfice, quote-part du chef de bord, plafond affiché et tracé).
-- **Mode B** — commercial (charter cabine ou location, skipper professionnel, navire à utilisation commerciale, assurance RC passagers).
+- **Mode A** — co-navigation / ship’s cash box (strict cost-sharing, zero profit, skipper’s equal share, displayed and audited cap).
+- **Mode B** — commercial (cabin charter or rental, professional skipper, NUC (Navire à Utilisation Commerciale — commercial-use vessel), passenger third-party liability insurance).
 
-## Arbitrages actés (ADR-001)
+## Recorded decisions (ADR-001)
 
-Décisions de Clément Filisetti, 2 décembre 2026 (heure de Toronto, UTC-5). Le détail, les conséquences techniques et les garde-fous sont dans [`docs/adr-001-arbitrages-mvp.md`](docs/adr-001-arbitrages-mvp.md).
+Decisions by Clément Filisetti, 2 December 2026 (Toronto time, UTC−5). Detail, technical impact, and guardrails are in [`docs/adr-001-arbitrages-mvp.md`](docs/adr-001-arbitrages-mvp.md).
 
-1. **Produit Phase 1 — hybride complet.** Tout le spectre, du copycat fonctionnel de SamBoat (location de bateau entier / coque nue, journée ou croisière) à la location à la cabine avec skipper professionnel, jusqu’aux legs de grande croisière et de circumnavigation. Une seule entité `Listing` / `Offer` typée (`bareboat`, `skippered_charter`, `cabin`, `voyage_leg`) partage le même moteur carte/recherche, calendrier, séquestre et avis.
-2. **Cadre légal — Mode A et Mode B ouverts dès le jour 1.** Co-navigation plafonnée et tracée d’un côté, charter commercial (capitaine 200 / BACPN, navire NUC, assurance RC passagers, contrat dématérialisé) de l’autre, avec séparation explicite dans le schéma, l’interface et la facturation.
-3. **Couverture — monde entier + vitrine Berry-Mappemonde.** Carte mondiale dès le lancement, branchée sur les 31 780 marinas, 4 195 AMP et 285 ZEE de Blue Intelligence. Mise en avant de la route officielle de l’expédition Berry-Mappemonde (38 747 milles nautiques, départ le 15 mai 2027, équipage de 6) comme voyage inaugural multi-escales.
-4. **Tarification — prix coûtant + 0,01 €.** Zéro marge plateforme au démarrage : répercussion transparente des frais réels de paiement/séquestre, plus 1 centime de frais NaviBoat par transaction, paramétrable sans refactoring. Objectif d’acquisition : 10 à 20 fois moins cher que les places de marché établies, sur la part prélevée par la plateforme.
+1. **Phase 1 product — full hybrid.** The full spectrum, from a functional SamBoat-style copy (whole-boat / bare-hull rental, day trip or cruise) through cabin rental with a professional skipper, to long-cruise and circumnavigation legs. A single typed `Listing` / `Offer` entity (`bareboat`, `skippered_charter`, `cabin`, `voyage_leg`) shares the same map/search engine, calendar, escrow, and reviews.
+2. **Legal framework — Mode A and Mode B open on day 1.** Capped, audited co-navigation on one side; commercial charter (Capitaine 200 / BACPN (Brevet d’aptitude à la conduite des petits navires — small-craft competency certificate), NUC vessel, passenger liability insurance, dematerialized contract) on the other, with explicit separation in schema, UI, and billing.
+3. **Coverage — worldwide + Berry-Mappemonde showcase.** Global map at launch, wired to Blue Intelligence’s 31,780 marinas, 4,195 MPAs, and 285 EEZs. Highlight the official Berry-Mappemonde expedition route (**38,747 nautical miles**, departure **15 May 2027**, **crew of 6**) as the inaugural multi-leg voyage.
+4. **Pricing — cost + €0.01.** Zero platform margin at launch: transparent pass-through of real payment/escrow fees, plus 1 cent NaviBoat fee per transaction, adjustable without refactoring. Acquisition goal: 10–20× cheaper than established marketplaces on the platform take.
 
-Restent à préciser en cours de Phase 1 (hors de ces quatre arbitrages) : le partenariat courtier d’assurance, sans porter le risque, et le véhicule juridique détaillé (intermédiaire, PSP agréé, éventuelle immatriculation ORIAS).
+Still to be clarified during Phase 1 (outside these four decisions): insurance broker partnership without carrying risk, and detailed legal vehicle (intermediary, licensed PSP, possible ORIAS registration).
 
-## Licence et méthode
+## License and method
 
-Les documents de ce dépôt s’appuient uniquement sur des sources publiques (centres d’aide, CGU, communiqués, sites institutionnels). Ils ne reproduisent ni code propriétaire, ni bases d’annonces, ni API privées.
+Documents in this repository rely only on public sources (help centers, terms of use, press releases, institutional sites). They do not reproduce proprietary code, listing databases, or private APIs.
 
-## MVP — exécution locale
+## MVP — local run
 
-Prérequis : **Python 3.11+**, **Node.js 20+**.
+Requirements: **Python 3.11+**, **Node.js 20+**.
 
 ### Backend (FastAPI + SQLite dev)
 
@@ -52,9 +52,9 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Au démarrage, la base SQLite est créée et peuplée (voyage vitrine Berry-Mappemonde, offres types Mode A / Mode B, ports échantillon compatibles schéma Blue Intelligence). API : `http://127.0.0.1:8000/api/health`.
+On startup, the SQLite database is created and seeded (Berry-Mappemonde showcase voyage, sample Mode A / Mode B offers, sample ports compatible with the Blue Intelligence schema). API: `http://127.0.0.1:8000/api/health`.
 
-Variables optionnelles : `NAVIBOAT_DATABASE_URL` (PostgreSQL en prod / PostGIS), `NAVIBOAT_PSP_FEE_PERCENT`, `NAVIBOAT_PSP_FEE_FIXED_EUR`.
+Optional variables: `NAVIBOAT_DATABASE_URL` (PostgreSQL in prod / PostGIS), `NAVIBOAT_PSP_FEE_PERCENT`, `NAVIBOAT_PSP_FEE_FIXED_EUR`.
 
 ### Frontend (React + Vite + Leaflet)
 
@@ -64,13 +64,13 @@ npm install
 npm run dev
 ```
 
-Interface : `http://127.0.0.1:5173` (proxy `/api` → backend). Aucune clé API carte : tuiles OpenStreetMap.
+UI: `http://127.0.0.1:5173` (proxy `/api` → backend). No map API key: OpenStreetMap tiles.
 
-### Tests et build
+### Tests and build
 
 ```bash
 cd backend && python -m pytest -q
 cd frontend && npm run typecheck && npm run build
 ```
 
-La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les mêmes vérifications sur chaque push et pull request.
+GitHub Actions CI (`.github/workflows/ci.yml`) runs the same checks on every push and pull request.
