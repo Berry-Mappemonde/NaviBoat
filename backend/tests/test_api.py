@@ -1,0 +1,52 @@
+def test_health(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+
+
+def test_list_offers_filters(client):
+    r = client.get("/api/offers", params={"offer_type": "voyage_leg", "legal_mode": "co_navigation"})
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) >= 1
+    assert all(o["legal_mode"] == "co_navigation" for o in data)
+
+
+def test_berry_showcase(client):
+    r = client.get("/api/voyages/showcase/berry-mappemonde")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total_distance_nm"] == 38747
+    assert body["crew_size"] == 6
+    assert body["departure_date"] == "2027-05-15"
+    assert len(body["legs"]) == 10
+
+
+def test_pricing_preview(client):
+    r = client.get("/api/pricing/preview", params={"base_amount_eur": 50})
+    assert r.status_code == 200
+    j = r.json()
+    assert j["naviboat_fee_eur"] == 0.01
+    assert j["total_eur"] > 50
+
+
+def test_catalog_stats(client):
+    r = client.get("/api/ports/catalog/stats")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["marinas_reference_count"] == 31780
+    assert j["mpa_reference_count"] == 4195
+    assert j["eez_reference_count"] == 285
+
+
+def test_create_booking(client):
+    r = client.post(
+        "/api/bookings",
+        json={
+            "offer_id": "offer-berry-leg-03",
+            "guest_name": "Clément",
+            "capture_trigger": "leg_departure",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["pricing"]["naviboat_fee_eur"] == 0.01

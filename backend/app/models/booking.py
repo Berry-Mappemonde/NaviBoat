@@ -1,0 +1,39 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+from app.models.enums import BookingStatus, CaptureTrigger, EscrowStatus
+
+
+class Booking(Base):
+    __tablename__ = "bookings"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    offer_id: Mapped[str] = mapped_column(ForeignKey("offers.id"), nullable=False, index=True)
+    guest_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    status: Mapped[BookingStatus] = mapped_column(default=BookingStatus.pending)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    offer: Mapped["Offer"] = relationship(back_populates="bookings")
+    escrow: Mapped["EscrowAuthorization | None"] = relationship(back_populates="booking", uselist=False)
+
+
+class EscrowAuthorization(Base):
+    """BI Escales–inspired: authorize at booking, capture on leg departure or arrival."""
+
+    __tablename__ = "escrow_authorizations"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    booking_id: Mapped[str] = mapped_column(ForeignKey("bookings.id"), unique=True, nullable=False)
+    status: Mapped[EscrowStatus] = mapped_column(default=EscrowStatus.authorized)
+    capture_trigger: Mapped[CaptureTrigger] = mapped_column(default=CaptureTrigger.leg_departure)
+    authorized_amount_eur: Mapped[float] = mapped_column(nullable=False)
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    booking: Mapped["Booking"] = relationship(back_populates="escrow")
+
+
+from app.models.offer import Offer  # noqa: E402
