@@ -1,240 +1,240 @@
-# Uber de la circumnavigation — cahier des charges MVP
+# Uber of circumnavigation — MVP product specification
 
-Cahier des charges MVP pour un mix Airbnb × SamBoat × Uber/BlaBlaCar, centré sur le voyage multi-escales, la confiance opérationnelle et le séquestre par étape.
+MVP specification for an Airbnb × SamBoat × Uber/BlaBlaCar mix, focused on multi-leg voyage, operational trust, and per-leg escrow.
 
-Analyse 100 % publique, sourcée, sans copie de code ni d’annonces privées. Sources consultées le 2 décembre 2026 (heure de Toronto, UTC-5).
+100% public, sourced analysis—no copying of code or private listings. Sources consulted 2 December 2026 (Toronto time, UTC−5).
 
-Page interactive associée : [Uber de la circumnavigation — cahier des charges MVP](https://cursor.com/canvas/store-44a3dc71-7ec9-4b11-9a75-a8cdae45cc03/6ba72ef5-bb7a-48a0-82ab-04f98226348f).
+Interactive page: [Uber of circumnavigation — MVP product specification](https://cursor.com/canvas/store-44a3dc71-7ec9-4b11-9a75-a8cdae45cc03/6ba72ef5-bb7a-48a0-82ab-04f98226348f).
 
-## Sommaire
+## Table of contents
 
-- [Synthèse et positionnement](#synthèse-et-positionnement)
-- [Marché consolidé des locations](#marché-consolidé-des-locations)
-- [Comparatif sourcé des plateformes](#comparatif-sourcé-des-plateformes)
-  - [Périmètre](#périmètre)
-  - [Économie](#économie)
-  - [Confiance, caution et assurance](#confiance-caution-et-assurance)
-  - [Annulation et clause météo](#annulation-et-clause-météo)
-  - [Acquisition et SEO](#acquisition-et-seo)
-- [Mécaniques à importer](#mécaniques-à-importer)
+- [Executive summary and positioning](#executive-summary-and-positioning)
+- [Consolidated charter market](#consolidated-charter-market)
+- [Sourced platform comparison](#sourced-platform-comparison)
+  - [Scope](#scope)
+  - [Economics](#economics)
+  - [Trust, deposit, and insurance](#trust-deposit-and-insurance)
+  - [Cancellation and weather clause](#cancellation-and-weather-clause)
+  - [Acquisition and SEO](#acquisition-and-seo)
+- [Mechanics to import](#mechanics-to-import)
   - [Airbnb](#airbnb)
   - [Uber](#uber)
   - [BlaBlaCar](#blablacar)
-- [Bourses aux équipiers](#bourses-aux-équipiers)
-- [Cadre juridique critique](#cadre-juridique-critique)
-- [Architecture et modèle de données](#architecture-et-modèle-de-données)
-- [Feuille de route MVP](#feuille-de-route-mvp)
-- [Décisions à trancher](#décisions-à-trancher)
-- [Sources principales](#sources-principales)
+- [Crew-finding boards](#crew-finding-boards)
+- [Critical legal framework](#critical-legal-framework)
+- [Architecture and data model](#architecture-and-data-model)
+- [MVP roadmap](#mvp-roadmap)
+- [Decisions to make](#decisions-to-make)
+- [Primary sources](#primary-sources)
 
 ---
 
-## Synthèse et positionnement
+## Executive summary and positioning
 
-> **Ne pas cloner un catalogue de coques.** Un clone pur de SamBoat se heurte à un marché déjà consolidé et cher à l’acquisition. L’ouverture réaliste est un « Uber de la circumnavigation » : un voyage découpé en étapes, avec matching capitaine ↔ équipier, carte maritime intelligente, formalités et météo par escale, et paiement séquestre capturé au départ du leg.
+> **Do not clone a hull catalog.** A pure SamBoat clone hits an already consolidated, expensive-to-acquire market. The realistic opening is an “Uber of circumnavigation”: a voyage split into legs, with skipper ↔ crew matching, a smart nautical map, formalities and weather per stop, and escrow captured at leg departure.
 
-Ce document est un reverse engineering fonctionnel exclusivement à partir de sources publiques (centres d’aide, CGU, pages d’assurance, communiqués, sites institutionnels). Aucun code propriétaire, aucune API privée et aucun scrap d’annonces n’ont été utilisés. Les chiffres non publiés ou contradictoires sont signalés comme tels, avec la source et la date.
+This document is functional reverse engineering from public sources only (help centers, terms of use, insurance pages, press releases, institutional sites). No proprietary code, private APIs, or listing scrapes were used. Unpublished or contradictory figures are flagged as such, with source and date.
 
-La synthèse cible combine trois familles de mécaniques :
+The target synthesis combines three mechanic families:
 
-- le catalogue bateaux, la caution et l’assurance des places de marché type SamBoat et Click&Boat ;
-- la confiance, la carte d’abord et le séjour/cabine d’Airbnb ;
-- le trajet découpé en sous-trajets, le matching et le suivi d’Uber et surtout de BlaBlaCar.
+- boat catalog, deposit, and insurance from SamBoat / Click&Boat-style marketplaces;
+- Airbnb-style trust, map-first UX, and stay/cabin patterns;
+- sub-trip segmentation, matching, and tracking from Uber and especially BlaBlaCar.
 
-Les actifs déjà disponibles chez Clément Filisetti rendent cette synthèse constructible : Blue Intelligence (31 780 marinas, 4 195 aires marines protégées, 285 ZEE), NAVIGUIDE Simulator (routage, météo, fiches d’escales) et BI Escales (autorisation puis capture conditionnelle au départ d’une bordée ou à l’arrivée d’une escale).
+Assets already available from Clément Filisetti make this buildable: Blue Intelligence (**31,780 marinas**, **4,195 marine protected areas**, **285 exclusive economic zones (EEZs)**), NAVIGUIDE Simulator (routing, weather, port briefs), and BI Escales (authorization then conditional capture at watch departure or port arrival).
 
 ```mermaid
 flowchart LR
-  cat["Catalogue<br/>SamBoat / Click&Boat"] -->|bateau, caution, contrat| cible["Produit cible<br/>Voyage multi-escales"]
-  trust["Confiance<br/>Airbnb"] -->|carte, avis, Instant Book| cible
-  legs["Étapes<br/>BlaBlaCar / Uber"] -->|matching et legs| cible
-  nav["Mer intelligente<br/>NAVIGUIDE / BI"] -->|météo, ZEE, séquestre| cible
+  cat["Catalog<br/>SamBoat / Click&Boat"] -->|boat, deposit, contract| cible["Target product<br/>Multi-leg voyage"]
+  trust["Trust<br/>Airbnb"] -->|map, reviews, Instant Book| cible
+  legs["Legs<br/>BlaBlaCar / Uber"] -->|matching and legs| cible
+  nav["Smart sea<br/>NAVIGUIDE / BI"] -->|weather, EEZ, escrow| cible
 ```
 
-### Pourquoi cet angle tient
+### Why this angle holds
 
-- Le besoin réel d’une circumnavigation ou d’une longue croisière, c’est de pourvoir des équipiers ou des cabines étape par étape, pas seulement de louer une coque au départ.
-- Les bourses aux équipiers actuelles mettent en relation, mais ne portent presque jamais le paiement, le routage, les formalités ni une vérification structurée.
-- Blue Intelligence, NAVIGUIDE et BI Escales existent déjà et couvrent la carte, la météo par leg et le séquestre conditionnel.
+- The real need on a circumnavigation or long cruise is to fill crew or cabins leg by leg—not only to rent a hull at departure.
+- Current crew boards match people but almost never carry payment, routing, formalities, or structured verification.
+- Blue Intelligence, NAVIGUIDE, and BI Escales already cover map, weather per leg, and conditional escrow.
 
-### Pourquoi un clone pur pèse
+### Why a pure clone is heavy
 
-- Click&Boat a absorbé Nautal, Scansail et Océans Évasion ; SamBoat appartient à Dream Yacht Group ; Boatsetter et GetMyBoat ont annoncé leur fusion le 18 décembre 2025, marques encore distinctes.
-- L’acquisition de propriétaires et le référencement local sont déjà chers sur un simple annuaire de bateaux.
-- Le curseur juridique entre partage de frais et transport commercial est étroit, contrôlé, et doit séparer clairement deux modes produit.
+- Click&Boat absorbed Nautal, Scansail, and Océans Évasion; SamBoat belongs to Dream Yacht Group; Boatsetter and GetMyBoat announced their merger on 18 December 2025, brands still separate.
+- Owner acquisition and local SEO are already expensive on a plain boat directory.
+- The legal line between cost-sharing and commercial transport is narrow, enforced, and requires two clear product modes.
 
 ---
 
-## Marché consolidé des locations
+## Consolidated charter market
 
-Deux pôles structurent le marché mondial de la location en ligne, auxquels s’ajoute désormais une consolidation américaine.
+Two poles structure the global online rental market, plus a US consolidation.
 
 ### Click&Boat Group
 
-Acquisitions publiques : Océans Évasion (juillet 2019), Scansail (mars 2020) et Nautal (juillet 2020), après Sailsharing et Captain’Flit. Le communiqué Nautal évoquait alors une flotte passant de 35 000 à 45 000 bateaux et cinq rachats en six ans. Fusions-absorptions ultérieures de Scansail et d’Océans Évasion dans Clickandboat SAS (annonces légales 2023). Investissement significatif de fonds conseillés par Permira, aux côtés de Boats Group, annoncé le 19 juillet 2021 (partenariat stratégique, pas une acquisition totale d’après le communiqué). Click&Boat est immatriculée à l’ORIAS sous le n° 15 005 093 en qualité de mandataire d’intermédiaire d’assurance (CGU, 15 octobre 2025).
+Public acquisitions: Océans Évasion (July 2019), Scansail (March 2020), and Nautal (July 2020), after Sailsharing and Captain’Flit. The Nautal release then cited a fleet growing from 35,000 to 45,000 boats and five acquisitions in six years. Later mergers of Scansail and Océans Évasion into Clickandboat SAS (legal notices 2023). Significant investment from Permira-advised funds, alongside Boats Group, announced 19 July 2021 (strategic partnership, not full acquisition per the release). Click&Boat is ORIAS-registered no. 15 005 093 as insurance intermediary agent (terms, 15 October 2025).
 
 ### SamBoat / Dream Yacht Group
 
-Rachat de SamBoat par Dream Yacht Charter annoncé en novembre 2018 (La Tribune, Challenges, eCAP Partner). L’éditeur du site est LACANI SAS (RCS Bordeaux 799 758 412), représentant légal indiqué « DYgroup », immatriculée à l’ORIAS sous le n° 16001576 en qualité de mandataire d’assurance. CGU mises à jour le 4 avril 2026. Les programmes Dream Yacht Charter (Performance, Guarantee) sont un métier de gestion de flotte, distinct de la place de marché SamBoat.
+SamBoat acquired by Dream Yacht Charter announced November 2018 (La Tribune, Challenges, eCAP Partner). Site publisher LACANI SAS (RCS Bordeaux 799 758 412), legal representative “DYgroup”, ORIAS no. 16001576 as insurance agent. Terms updated 4 April 2026. Dream Yacht Charter programs (Performance, Guarantee) are fleet management, distinct from the SamBoat marketplace.
 
 ### Boatsetter + GetMyBoat
 
-Fusion annoncée le 18 décembre 2025, siège combiné à Miami, CEO Michael Farb. Les deux marques et applications restent actives, sans changement immédiat pour les utilisateurs (communiqué GetMyBoat, mise à jour le 19 novembre 2026). Le communiqué revendique plus d’un demi-milliard de dollars de réservations sur 184 pays : chiffre d’entreprise, non auditable ici.
+Merger announced 18 December 2025, combined HQ Miami, CEO Michael Farb. Both brands and apps remain active, no immediate user change (GetMyBoat release, updated 19 November 2026). Release claims over half a billion dollars of bookings across 184 countries: corporate figure, not auditable here.
 
 ---
 
-## Comparatif sourcé des plateformes
+## Sourced platform comparison
 
-Quatre places de marché bateaux, plus les mécaniques Airbnb utiles au nautisme. Les pourcentages non publiés ou contradictoires entre pages officielles sont laissés explicites.
+Four boat marketplaces, plus Airbnb mechanics useful for boating. Percentages not public or contradictory across official pages are stated explicitly.
 
-### Périmètre
+### Scope
 
-| Plateforme | Périmètre public | Offre visible |
+| Platform | Public scope | Visible offer |
 | --- | --- | --- |
-| SamBoat | Mondial, particuliers et professionnels | Voiliers, catamarans, bateaux à moteur, avec ou sans skipper, journée ou croisière. Les pages d’aide revendiquent « + 50 000 bateaux » : chiffre marketing, non vérifié indépendamment. |
-| Click&Boat | Mondial, particulier, professionnel et co-navigation en France | Même typologie, plus une offre de co-navigation encadrée dans les CGU. Le pied de page d’aide évoque « plus de 40 000 bateaux ». Instant Booking optionnel, revendiqué « jusqu’à +20 % de réservations » (centre d’aide, 15 avril 2026). |
-| GetMyBoat | Mondial, essentiellement États-Unis + international | Location avec ou sans capitaine, add-ons, réservation instantanée configurable. Le communiqué de fusion cite 180 000+ bateaux dans 160+ pays et 2 millions de clients : chiffres d’entreprise. |
-| Boatsetter | Fort ancrage États-Unis, également hors US | Journée bateau, capitaine, peer-to-peer et opérateurs commerciaux. Instant Book présent. Hors États-Unis, la politique d’annulation par défaut est « Strict », sauf mention contraire sur l’annonce. |
-| Airbnb (référence) | Séjours, pas le nautisme | Carte d’abord, Instant Book conditionnable, double notation, prix total avant paiement. Utile comme référence de confiance, pas comme concurrent direct. |
+| SamBoat | Global, private and professional | Sailboats, catamarans, motorboats, with or without skipper, day or cruise. Help pages claim “50,000+ boats”: marketing figure, not independently verified. |
+| Click&Boat | Global, private, professional, and co-navigation in France | Same typology, plus co-navigation framed in terms. Help footer cites “40,000+ boats”. Optional Instant Booking, claimed “up to +20% bookings” (help center, 15 April 2026). |
+| GetMyBoat | Global, mainly US + international | Rental with or without captain, add-ons, configurable instant booking. Merger release cites 180,000+ boats in 160+ countries and 2M customers: corporate figures. |
+| Boatsetter | Strong US foothold, also outside US | Day boat, captain, peer-to-peer and commercial operators. Instant Book available. Outside the US, default cancellation is “Strict” unless stated on the listing. |
+| Airbnb (reference) | Stays, not boating | Map-first, conditional Instant Book, dual ratings, total price before payment. Trust reference, not a direct competitor. |
 
-### Économie
+### Economics
 
-| Plateforme | Côté propriétaire | Côté locataire |
+| Platform | Owner side | Renter side |
 | --- | --- | --- |
-| SamBoat | Commission de 20 % à la charge du propriétaire. 10 % sur les extras payés en ligne, y compris extras obligatoires, sauf skipper. Aide officielle (page « Operation and referencing of the advertisements »). | Les prix affichés sont TTC et « incluent l’assurance bateau et les frais de service », selon la même page. Aucun pourcentage public distinct de frais locataire n’a été trouvé sur les pages d’aide consultées. Paiement CB Visa/Mastercard ou virement ; Mangopay pour le séquestre. Versement au propriétaire sous 24 h après le premier jour de location. |
-| Click&Boat | Commission « 26 % max. (sauf accords spécifiques) », fixe, calculée sur le prix de location hors assurances et options (centre d’aide, 11 février 2026 / 2 juin 2026). Déduite à la confirmation. | Frais de service locataire évoqués « entre 10 et 23 % du prix de la location » dans un article d’aide du 13 février 2024 : fourchette ancienne, à revérifier à la réservation. Paiement via Stripe ou Dalenys (CGU, 15 octobre 2025). Versement au particulier dans les 24 h après le début, sauf réclamation avant 14 h le jour de la remise. Virements SEPA initiés lun./jeu. hors saison, lun./mer./ven. du 1er mai au 30 septembre (aide, 30 juillet 2025). |
-| GetMyBoat | 11,5 % sur transactions en USD, 14,5 % sur les autres devises (Owner Quick Tips, 16 novembre 2026). Direct Bookings via Charge : 1,5 % USD / 3 % autres devises. | Centre d’aide (10 novembre 2026) : 10 % en USD, 13 % sur les autres devises. Les Conditions d’utilisation (9 février 2026) disent « jusqu’à 13 % » plus un forfait de 20 $ US, plus 3 % de conversion le cas échéant. Écart officiel à trancher au checkout. Frais de service non remboursables en cas d’annulation, sauf circonstances exceptionnelles. |
-| Boatsetter | Fee Policy officielle : le propriétaire perçoit entre 65 % et 88,5 % du prix affiché selon le bateau et l’assurance. Un article FAQ mis à jour le 16 février 2026 cite encore 90 % avec une assurance commerciale propre et 65 à 80 % avec une police peer-to-peer « GEICO » : texte plus ancien, incohérent avec la Fee Policy et avec le partenaire Buoy désormais décrit dans la Boatsetter Promise. Retenir la Fee Policy et vérifier le détail compte par compte. | Un service fee locataire est facturé, non remboursable, mais son taux n’est pas publié sur la Fee Policy. Frais de traitement des paiements annexes (carburant, caution, etc.) : 3,0 % + 0,15 $ par opération. |
-| Airbnb | Depuis 2026, la plupart des hôtes paient un frais unique de 15,5 % (16 % au Brésil et au Mexique), déduit du prix et des frais optionnels. Resource Center Airbnb, 13 octobre 2026. Des exceptions restent possibles. | Le modèle « split fee » (frais hôte + frais voyageur) est décrit comme abandonné au profit d’un frais unique côté hôte, donc d’un prix voyageur plus lisible. Taxes incluses dans le total affiché avant paiement. |
+| SamBoat | 20% commission charged to owner. 10% on online-paid extras, including mandatory extras, except skipper. Official help (“Operation and referencing of the advertisements”). | Listed prices VAT-inclusive and “include boat insurance and service fees” per same page. No distinct public renter fee percentage on consulted help pages. Card Visa/Mastercard or wire; Mangopay for escrow. Owner payout within 24 h after first rental day. |
+| Click&Boat | “26% max. commission (except special deals)”, fixed, on rental price excluding insurance and options (help, 11 Feb 2026 / 2 Jun 2026). Deducted on confirmation. | Renter service fees cited “10–23% of rental price” in a 13 Feb 2024 help article: older range, re-check at booking. Payment via Stripe or Dalenys (terms, 15 Oct 2025). Private payout within 24 h after start unless claim before 2 p.m. on handover day. SEPA transfers Mon/Thu off-season, Mon/Wed/Fri 1 May–30 Sep (help, 30 Jul 2025). |
+| GetMyBoat | 11.5% on USD transactions, 14.5% on other currencies (Owner Quick Tips, 16 Nov 2026). Direct Bookings via Charge: 1.5% USD / 3% other. | Help (10 Nov 2026): 10% USD, 13% other currencies. Terms (9 Feb 2026) say “up to 13%” plus $20 US flat, plus 3% conversion if applicable. Official gap to resolve at checkout. Service fees non-refundable on cancel except exceptional circumstances. |
+| Boatsetter | Official Fee Policy: owner receives 65–88.5% of listed price depending on boat and insurance. FAQ updated 16 Feb 2026 still cites 90% with own commercial insurance and 65–80% with peer “GEICO” policy: older text, inconsistent with Fee Policy and Buoy partner in Boatsetter Promise. Prefer Fee Policy and verify per account. | Renter service fee charged, non-refundable; rate not published on Fee Policy. Ancillary payment processing (fuel, deposit, etc.): 3.0% + $0.15 per operation. |
+| Airbnb | From 2026, most hosts pay a single 15.5% fee (16% Brazil and Mexico), deducted from price and optional fees. Airbnb Resource Center, 13 Oct 2026. Exceptions remain possible. | “Split fee” (host + guest) described as retired in favor of single host-side fee and clearer guest price. Taxes in total before payment. |
 
-### Confiance, caution et assurance
+### Trust, deposit, and insurance
 
-| Plateforme | Caution et assurance | Contrat et vérification |
+| Platform | Deposit and insurance | Contract and verification |
 | --- | --- | --- |
-| SamBoat | SamBoat ne propose plus d’assurance propriétaire : le loueur doit s’assurer auprès d’un tiers (aide « Is insurance offered to cover my boat? »). Côté locataire, rachat de caution dès 30 €, garantie affichée 5 000 € ; assurance annulation dès 20 €, garantie affichée 20 000 € (page Assurance). | Mise en relation sécurisée, contrat de location, documents de propriété et d’assurance exigés pour référencer une annonce. Le détournement de locataires hors plateforme est un motif de déréférencement. |
-| Click&Boat | Le propriétaire doit assurer l’activité de location ou de co-navigation. Offre d’assurance plaisance tous risques à la journée via partenaires (CGU : AXA et Allianz), recommandée si moins de 15 jours de location par an, à la charge du propriétaire et déduite du revenu. Annulation/assistance locataire via Assur-travel. Caution : empreinte à la réservation pour les particuliers ; l’aide suggère 1 000 à 3 000 € en moyenne, au moins égale à la franchise (22 avril 2022). | État des lieux d’entrée et de sortie + contrat signé obligatoires, surtout si assurance partenaire. Réclamation possible sous 2 h après le check-in. Dossier de sinistre ouvrible sous 24 h après le retour, avec photos et devis. Instant Booking confirme sans contrôle préalable du permis par la plateforme : vérification identité/permis le jour J. |
-| GetMyBoat | GetMyBoat « does not offer insurance » (Owner Quick Tips). Les CGU précisent que la plateforme n’est pas assureur, courtier ni mandataire ; elle peut seulement renvoyer vers un tiers. | Pas de caution préalable systématique : un « security allowance » ne peut être débité qu’après une réclamation valable, typiquement dans les 48 h. GetMyBoat se définit comme une « venue », non partie au contrat de location. |
-| Boatsetter | Toute annonce est présentée comme assurée, via l’assurance commerciale du propriétaire (preuves étatiques et USCG) ou via le partenaire peer-to-peer Buoy. Couverture commerciale Buoy « at no additional cost to the Owner » pour la Floride (SB 606). La FAQ de février 2026 cite encore GEICO : partenaire historique, à ne plus retenir comme état actuel sans vérification. Aucune mention publique vérifiée de Pantaenius ou BoatUS comme partenaire actuel de Boatsetter dans les pages consultées. | Caution minimale de 500 $ bloquée sur la carte, libérée 72 h après la fin si aucune réclamation. À défaut de pouvoir prendre la caution, la location peut être annulée. |
-| Airbnb | Dans de nombreux marchés, la plupart des hôtes ne peuvent plus exiger de caution. Lorsqu’une caution reste autorisée, elle doit être divulguée avant réservation. | Instant Book peut être conditionné (identité vérifiée, historique sans incident, question préalable). Double notation hôte ↔ voyageur. Messagerie anti-contournement et versement après check-in. |
+| SamBoat | SamBoat no longer offers owner insurance: lessor must insure with a third party (help “Is insurance offered to cover my boat?”). Renter side: deposit buy-down from €30, displayed €5,000 guarantee; cancellation insurance from €20, displayed €20,000 guarantee (Insurance page). | Secure matching, rental contract, ownership and insurance docs required to list. Diverting renters off-platform is grounds for delisting. |
+| Click&Boat | Owner must insure rental or co-navigation. All-risk day pleasure craft insurance via partners (terms: AXA and Allianz), recommended if < 15 rental days/year, owner-paid and deducted from revenue. Renter cancel/assistance via Assur-travel. Deposit: hold at booking for private owners; help suggests €1,000–3,000 on average, at least franchise level (22 Apr 2022). | Mandatory in/out condition report + signed contract, especially with partner insurance. Claim possible within 2 h after check-in. Loss file within 24 h after return, with photos and quotes. Instant Booking confirms without platform pre-check of license: ID/license verified on day of handover. |
+| GetMyBoat | GetMyBoat “does not offer insurance” (Owner Quick Tips). Terms clarify platform is not insurer, broker, or agent; may only refer to third parties. | No systematic upfront deposit: “security allowance” debited only after valid claim, typically within 48 h. GetMyBoat defines itself as a “venue”, not party to rental contract. |
+| Boatsetter | Every listing presented as insured, via owner commercial insurance (state and USCG proofs) or peer Buoy partner. Buoy commercial coverage “at no additional cost to the Owner” for Florida (SB 606). Feb 2026 FAQ still cites GEICO: historical partner, do not treat as current without verification. No verified public mention of Pantaenius or BoatUS as current Boatsetter partner in consulted pages. | Minimum $500 deposit on card, released 72 h after end if no claim. If deposit cannot be taken, rental may be cancelled. |
+| Airbnb | In many markets most hosts cannot require a deposit. Where deposit remains allowed, must be disclosed before booking. | Instant Book can be conditioned (verified ID, clean history, pre-question). Dual host ↔ guest ratings. Anti-circumvention messaging and payout after check-in. |
 
-### Annulation et clause météo
+### Cancellation and weather clause
 
-| Plateforme | Politiques d’annulation | Clause météo |
+| Platform | Cancellation policies | Weather clause |
 | --- | --- | --- |
-| SamBoat | Souples : remboursement jusqu’à la veille, hors frais SamBoat. Zen (défaut) : à 5 jours ou plus, le propriétaire garde 30 % ; à moins de 5 jours, 100 %. Modérées : 50 % au-delà de 2 semaines, 100 % en deçà. Strictes : aucun remboursement, sauf BMS sur toute la durée. Personnalisées : réservées aux professionnels. | Un BMS pendant toute la durée, ou une catastrophe naturelle majeure, permet d’annuler sans frais, quelles que soient les conditions du propriétaire. Couverture météo optionnelle : 3 % du prix, minimum 6 €, pour locations d’une journée jusqu’à 2 500 € ; remboursement intégral si BMS ou si le propriétaire confirme le mauvais temps. Service non remboursable une fois souscrit. |
-| Click&Boat | Flexible : 100 % jusqu’à la veille, hors frais et commission. Modérée : 70 % jusqu’à 10 jours avant, 0 % ensuite. Stricte : 60 % jusqu’à 30 jours avant, 0 % ensuite. Sur mesure pour certains professionnels. L’annulation propriétaire sans motif valable entraîne le remboursement intégral du locataire et des pénalités. | Pour une demi-journée ou une journée seulement : BMS ou appréciation du propriétaire. Sans Garantie Météo, le locataire est remboursé du prix ; les frais de service et la commission reviennent en avoir. Le centre d’aide (6 août 2025) parle d’un avoir de 90 jours ; la page Politique d’annulation parle d’un an. Incohérence à lever. Avec Garantie Météo, remboursement intégral hors prix de la garantie. Le propriétaire n’est ni payé ni pénalisé. |
-| GetMyBoat | Politique propre à chaque annonce. Défaut : remboursement intégral jusqu’à 5 jours avant le départ (aide, 10 septembre 2026). Les CGU décrivent aussi Flexible (100 % à plus de 24 h, 50 % dans les 24 h), Moderate et Strict. Les frais de service restent non remboursables. | Pas de clause météo institutionnelle du type BMS trouvée dans les pages d’aide consultées. Le risque météo relève surtout de la politique de l’annonce et d’un éventuel accord avec le propriétaire. |
-| Boatsetter | Politiques standardisées choisies par le propriétaire (Flexible, Moderate, Strict). Les barèmes précis n’apparaissaient pas dans le corps de la page officielle Cancellation Policy consultée le 2 décembre 2026, qui détaille surtout les circonstances atténuantes : ne pas les reconstituer à partir de sites tiers. Annulation propriétaire : pas de versement ; frais de 20 % du prix bateau si ≤ 7 jours avant le départ. | Tempête nommée ou numérotée à moins de 150 miles. Urgences, alertes ou avis officiels, uniquement s’ils affectent le lieu et la durée et sont en vigueur dans les 8 heures précédant l’heure prévue. La pluie « ordinaire », y compris en Floride, n’est pas une circonstance valable. Le mauvais temps courant reste à la discrétion du propriétaire ou du capitaine. |
-| Airbnb | Politiques Flexible, Moderate, Limited, Firm, etc., avec une fenêtre de remboursement intégral de 24 h si la réservation a été confirmée au moins 7 jours avant l’arrivée (séjours standards). | Pas d’équivalent BMS. Des circonstances atténuantes existent, mais le nautisme exige une clause météo spécifique, plus proche de SamBoat ou Click&Boat que d’Airbnb. |
+| SamBoat | Flexible: refund until eve, excluding SamBoat fees. Zen (default): at 5+ days owner keeps 30%; under 5 days, 100%. Moderate: 50% beyond 2 weeks, 100% below. Strict: no refund except force majeure (BMS) for full duration. Custom: professionals only. | BMS for full duration or major natural disaster allows cancel without fee regardless of owner terms. Optional weather cover: 3% of price, min €6, for day rentals up to €2,500; full refund if BMS or owner confirms bad weather. Service non-refundable once purchased. |
+| Click&Boat | Flexible: 100% until eve, excluding fees and commission. Moderate: 70% until 10 days before, 0% after. Strict: 60% until 30 days before, 0% after. Custom for some professionals. Owner cancel without valid reason: full renter refund and penalties. | Half-day or day only: BMS or owner judgment. Without Weather Guarantee, renter refunded rental price; service fees and commission become credit. Help (6 Aug 2025) cites 90-day credit; Cancellation Policy page cites one year. Inconsistency to resolve. With Weather Guarantee, full refund except guarantee price. Owner neither paid nor penalized. |
+| GetMyBoat | Per-listing policy. Default: full refund until 5 days before departure (help, 10 Sep 2026). Terms also describe Flexible (100% > 24 h, 50% within 24 h), Moderate, Strict. Service fees remain non-refundable. | No institutional BMS-style weather clause found in consulted help. Weather risk mostly listing policy and owner agreement. |
+| Boatsetter | Standardized policies chosen by owner (Flexible, Moderate, Strict). Exact scales not in official Cancellation Policy body consulted 2 Dec 2026, which focuses on extenuating circumstances: do not reconstruct from third-party sites. Owner cancel: no payout; 20% of boat price fee if ≤ 7 days before departure. | Named or numbered storm within 150 miles. Emergencies, alerts, or official notices only if they affect place and duration and are in force within 8 hours before scheduled time. “Ordinary” rain, including Florida, not valid. Routine bad weather at owner or captain discretion. |
+| Airbnb | Flexible, Moderate, Limited, Firm, etc., with 24 h full refund window if booking confirmed at least 7 days before arrival (standard stays). | No BMS equivalent. Extenuating circumstances exist, but boating needs a specific weather clause closer to SamBoat or Click&Boat than Airbnb. |
 
-### Acquisition et SEO
+### Acquisition and SEO
 
-| Plateforme | Architecture d’URL publique | Réservation et classement |
+| Platform | Public URL architecture | Booking and ranking |
 | --- | --- | --- |
-| SamBoat | `https://www.samboat.fr/location-bateau/{ville}` puis `/{type}/{id}`, par exemple `/location-bateau/menton/voilier/45505`. | Classement « recommandé » selon délai de réponse, avis, fraîcheur, taux de completion, certification. Tris prix, notes, remise. Demande de réservation ou flux confirmé selon l’annonce. |
-| Click&Boat | Annonce : `/location-bateau/{ville}/{type}/{slug}`. Hub : `/location/type-voiliers/pays-france/departement-alpes-maritimes/ville-cannes`. Maillage pays / région / ville / type. | Instant Booking optionnel, meilleur référencement revendiqué. Taux d’annulation propriétaire dégrade la visibilité. Demande classique : le propriétaire a entre 1 et 72 h pour accepter, sinon expiration sans paiement. |
-| GetMyBoat | Hub lieu : `/boat-rental/Miami--FL--United-States/`. Fiche : `/trips/{id}/`. | Instant Book configurable (dates, durées, capitaine, tarif). Sinon, acceptation manuelle de l’offre. |
-| Boatsetter | `/boat-rentals/{ville}--{etat}--united-states`, plus des silos par type (`/yacht-rentals/`, `/pontoon-boat-rentals/`) et par État. | Instant Book disponible. Avis vérifiés après location. Promesse de confiance (« Boatsetter Promise ») utilisée comme levier d’acquisition. |
-| Airbnb | Pages lieu, typologie, expérience, très dense en SEO local. | Split carte/liste, filtres temps réel, Instant Book, avis bidirectionnels. C’est le standard UX à importer, pas le maillage nautique à copier. |
+| SamBoat | `https://www.samboat.fr/location-bateau/{ville}` then `/{type}/{id}`, e.g. `/location-bateau/menton/voilier/45505`. | “Recommended” ranking by response time, reviews, freshness, completion rate, certification. Sort by price, ratings, discount. Booking request or confirmed flow per listing. |
+| Click&Boat | Listing: `/location-bateau/{ville}/{type}/{slug}`. Hub: `/location/type-voiliers/pays-france/departement-alpes-maritimes/ville-cannes`. Country / region / city / type mesh. | Optional Instant Booking, claimed better SEO. Owner cancellation rate hurts visibility. Classic request: owner has 1–72 h to accept, else expiry without payment. |
+| GetMyBoat | Place hub: `/boat-rental/Miami--FL--United-States/`. Listing: `/trips/{id}/`. | Configurable Instant Book (dates, durations, captain, rate). Else manual offer acceptance. |
+| Boatsetter | `/boat-rentals/{ville}--{etat}--united-states`, plus type silos (`/yacht-rentals/`, `/pontoon-boat-rentals/`) and by state. | Instant Book available. Post-rental verified reviews. Trust promise (“Boatsetter Promise”) as acquisition lever. |
+| Airbnb | Dense local SEO on place, type, experience pages. | Split map/list, real-time filters, Instant Book, bidirectional reviews. UX standard to import, not nautical mesh to copy. |
 
 ---
 
-## Mécaniques à importer
+## Mechanics to import
 
 ### Airbnb
 
-À transposer dans le nautisme, en les adaptant au CV nautique, à la météo et à la caution.
+To transpose into boating, adapted to nautical CV, weather, and deposit.
 
-- Recherche carte d’abord, écran partagé carte/liste, filtres temps réel par zone de navigation, type de bateau, avec/sans skipper, journée vs croisière, couchettes.
-- Tarification transparente tout compris avant paiement, sur le modèle du frais unique Airbnb 15,5 % côté hôte (Resource Center, 13 octobre 2026), plutôt qu’un split fee peu lisible.
-- Instant Book seulement si le CV nautique, le permis et l’identité sont déjà vérifiés : ne pas reproduire le trou Click&Boat où la vérification du permis a lieu le jour J.
-- Check-in et check-out guidés par checklist photo, contrat signé, blocage de paiement si réclamation rapide après la remise.
-- Messagerie anti-contournement (motif de déréférencement chez SamBoat ; interdiction de reconduire la location hors plateforme dans les CGU Click&Boat).
-- Double notation propriétaire ↔ locataire/skipper/équipier, et séquestre versé à J+1 après check-in réussi, sauf litige.
+- Map-first search, shared map/list screen, real-time filters by sailing area, boat type, with/without skipper, day vs cruise, berths.
+- Transparent all-in pricing before payment, on the Airbnb 15.5% single host fee model (Resource Center, 13 Oct 2026), rather than opaque split fee.
+- Instant Book only if nautical CV, license, and ID already verified: do not reproduce Click&Boat gap where license is checked on handover day.
+- Photo checklist guided check-in/out, signed contract, payment hold if quick claim after handover.
+- Anti-circumvention messaging (SamBoat delisting ground; Click&Boat terms forbid off-platform renewals).
+- Dual rating owner ↔ renter/skipper/crew, escrow paid D+1 after successful check-in unless dispute.
 
 ### Uber
 
-Uber n’est pas un modèle tarifaire unique à copier : son take rate n’est pas un pourcentage public mondial unique et varie selon les villes et les produits. En revanche, ses mécaniques opérationnelles se transposent bien à un voyage en mer, à condition de tenir compte d’échelles de temps en jours ou semaines, pas en minutes.
+Uber is not a single global take-rate model to copy: its take is not one public worldwide percentage and varies by city and product. Its operational mechanics transfer well to sea voyages if timelines are days or weeks, not minutes.
 
-- Matching géolocalisé offre/demande : un capitaine publie un leg (port A → port B, dates, places), les équipiers ou passagers sont proposés selon zone, fenêtre météo, CV et places restantes. Ce n’est pas un hail immédiat style course urbaine.
-- Onboarding et vérification : chez Uber US, contrôle d’identité, MVR, casier, resoumission annuelle et vérification faciale périodique (pages Safety / Algorithmic Transparency 2026). Équivalent nautique : identité, permis ou brevet, CV nautique, documents bateau, assurance, et renouvellement avant saison.
-- Suivi d’étape en direct : position AIS ou, à défaut, points de route du simulateur NAVIGUIDE, heure de départ réelle, ETA d’escale, écart à la route prévue.
-- Tarification dynamique : pertinente sur un flux commercial (charter cabine, pénurie de places sur un leg saisonnier). Incompatible avec un strict partage de frais, où le prix est plafonné par les coûts réels.
-- Paiement sans friction : autorisation à la réservation, capture au départ du leg (logique BI Escales), versement au capitaine après confirmation de bonne fin.
-- Sécurité : bouton d’urgence avec position, contacts d’urgence, support 24/7 sur les legs hauturiers, et double notation capitaine ↔ équipier, avec seuil minimal optionnel comme le Rider Rating Preference d’Uber (2025).
+- Geolocated offer/demand matching: captain publishes a leg (port A → port B, dates, berths); crew or passengers matched by zone, weather window, CV, and remaining berths. Not instant urban hail.
+- Onboarding and verification: Uber US uses identity, MVR, background, annual resubmission, periodic face verification (Safety / Algorithmic Transparency 2026). Nautical equivalent: identity, license or certificate, nautical CV, boat documents, insurance, renewal before season.
+- Live leg tracking: AIS position or, failing that, NAVIGUIDE simulator route points, actual departure, port ETA, deviation from planned route.
+- Dynamic pricing: relevant on commercial flow (cabin charter, scarce berths on seasonal leg). Incompatible with strict cost-sharing where price is capped by real costs.
+- Frictionless payment: authorization on booking, capture at leg departure (BI Escales logic), captain payout after confirmed completion.
+- Safety: emergency button with position, emergency contacts, 24/7 support on offshore legs, dual captain ↔ crew rating, optional minimum threshold like Uber Rider Rating Preference (2025).
 
 ### BlaBlaCar
 
-BlaBlaCar est le référentiel le plus important pour une circumnavigation : un long trajet découpé en sous-trajets, avec des places vendues ou partagées segment par segment.
+BlaBlaCar is the key reference for circumnavigation: a long trip split into sub-trips, with seats sold or shared segment by segment.
 
-- Villes étapes et « Sous-Trajets » : le conducteur publie un itinéraire avec arrêts intermédiaires ; chaque tronçon a son propre prix conseillé, ajustable dans une limite anti-abus (CGU BlaBlaCar applicables à compter du 15 juin 2026 ; calculateur officiel).
-- Places restantes par segment : un passager A→C et un passager B→C ne consomment pas la même ressource sur tout le trajet. À transposer aux couchettes ou postes d’équipage par leg.
-- Partage de frais, pas de bénéfice : article L. 3132-1 du code des transports. Le ministère de la Transition écologique (mise à jour 26 juin 2025) rappelle que seuls les frais de déplacement sont partageables (usure, entretien, carburant, assurance, péages, stationnement) et recommande des offres ≤ 0,20 €/km par passager, au regard d’un barème fiscal maximal de 0,60 €/km. Un dépassement expose à une requalification.
-- Modèle économique plateforme : BlaBlaCar ne prend pas de commission sur le montant versé au conducteur (« si vous proposez 20 €, vous recevez 20 € »). Des frais de service, variables selon distance, lieu et prix, sont payés par le passager et affichés avant réservation. Aucun pourcentage unique n’est publié dans l’article d’aide consulté.
-- Séquestre puis versement après la course : le passager paie à la réservation ; le conducteur est payé une heure après l’heure d’arrivée prévue si tout s’est bien passé (virement jusqu’à 3 jours ouvrés, PayPal sous un jour ouvré). C’est le schéma à calquer, leg par leg, avec BI Escales.
-- Caisse de bord nautique : sur une transat, les frais réels (carburant, droits de port, formalités, avitaillement, communications) doivent être tracés, partagés y compris la quote-part du chef de bord, et plafonnés. Sans ce ledger, le « cobaturage » bascule vite dans le lucratif.
+- Stop cities and “sub-trips”: driver publishes a route with intermediate stops; each segment has its own suggested price, adjustable within anti-abuse limits (BlaBlaCar terms effective 15 Jun 2026; official calculator).
+- Remaining seats per segment: passenger A→C and B→C do not consume the same resource for the whole trip. Map to berths or crew posts per leg.
+- Cost-sharing, not profit: French transport code article L. 3132-1. Ministry of Ecological Transition (update 26 Jun 2025) reminds only travel costs are shareable (wear, maintenance, fuel, insurance, tolls, parking) and recommends offers ≤ €0.20/km per passenger against a €0.60/km fiscal ceiling. Exceeding risks reclassification.
+- Platform economics: BlaBlaCar takes no commission on amount paid to driver (“if you offer €20, you receive €20”). Passenger service fees, variable by distance, place, and price, paid by passenger and shown before booking. No single percentage in consulted help article.
+- Escrow then payout after trip: passenger pays on booking; driver paid one hour after scheduled arrival if all went well (transfer up to 3 business days, PayPal within one business day). Pattern to mirror leg by leg with BI Escales.
+- Nautical ship’s cash box: on an ocean passage, real costs (fuel, port dues, formalities, provisioning, communications) must be tracked, shared including skipper share, and capped. Without that ledger, “cobaturage” quickly becomes commercial profit.
 
 ---
 
-## Bourses aux équipiers
+## Crew-finding boards
 
-Ces acteurs prouvent la demande de matching capitaine ↔ équipier, et surtout ce qui leur manque pour porter une circumnavigation.
+These players prove demand for skipper ↔ crew matching, and especially what they lack to carry a circumnavigation.
 
-| Acteur | Modèle public | Limites constatées |
+| Player | Public model | Observed limits |
 | --- | --- | --- |
-| VogAvecMoi | Adhésion forfaitaire, pas de commission sur les embarquements. Tarifs publics au 2 décembre 2026 : observateur gratuit ; Club Liberté 14,99 €/mois (minimum 2 mois) ; 6 mois 49 € ; 12 mois 79 €. Le blog officiel oppose ce choix à la commission BlaBlaCar, notamment parce que beaucoup de propriétaires (le blog avance 50 %) ne demandent aucune participation. | Mise en relation communautaire. Pas de séquestre de caisse de bord, pas de routage/météo d’itinéraire, pas de formalités de port d’entrée ni de capture de paiement par escale. La co-navigation y est explicitement non lucrative. |
-| Cobaturage | Plateforme historique lancée en 2014 (cobaturage.fr), gratuite, paiement de la participation souvent remis en main propre au départ (Voile & Moteur, 2015). Des articles de 2021 décrivaient encore une marketplace et un projet de paiement en ligne. | Au 2 décembre 2026, cobaturage.fr n’apparaît plus comme cette marketplace, et cobaturage.com fonctionne surtout comme un site éditorial sur la navigation collaborative, renvoyant notamment vers VogAvecMoi. Ne pas la traiter comme un concurrent transactionnel actuel. |
-| ShareMySea (contexte FR) | Petites annonces nautisme encore actives. Offre gratuite (annonces 30 jours, 1 photo, simulateur de frais de co-navigation). Premium 19,90 € TTC/an, Premium+ 39,90 € TTC/an, essai 7 jours (page /nos-offres). La FAQ indique l’absence de commission sur la co-navigation. | Reste un annuaire et un simulateur, pas un séquestre par leg ni un moteur d’itinéraire circumnavigation. |
-| FindACrew | Réseau mondial (lancé le 1er décembre 2004, Nautycal Pty Ltd, Australie). Inscription, recherche et profils gratuits, « no commissions ». Au moins une des deux parties doit être Premium pour échanger coordonnées et messages personnels. Tarifs publics (page Pricing, devises AUD) : Premium 30 jours 75 $ AUD, 90 jours 150 $ AUD, 180 jours 270 $ AUD ; vérification photo d’identité optionnelle (PIV) 25 $ AUD. | Outil de mise en contact, pas agence de crew, pas partie aux contrats, pas de paiement séquestre, pas de routage ni de formalités. La vérification d’identité est optionnelle, pas un socle de confiance transactionnelle. |
-| CrewBay | Freemium. Compte gratuit : profil, annonce, messages. Premium optionnel (visibilité, messages illimités, photos, détails de contact). Les pages officielles consultées ne publient pas de tarif Premium. Les CGU indiquent un renouvellement automatique et l’absence de remboursement au prorata. | Clause explicite : « Crewbay does not screen crew or boat members » et ne garantit ni l’aptitude, ni l’état du navire. Service d’introduction seulement, sans séquestre ni suivi de voyage. |
+| VogAvecMoi | Flat membership, no commission on boardings. Public rates 2 Dec 2026: observer free; Club Liberté €14.99/mo (2-month minimum); 6 months €49; 12 months €79. Official blog opposes this to BlaBlaCar commission, noting many owners (blog claims 50%) ask no participation. | Community matching. No ship’s cash escrow, no route/weather engine, no port-entry formalities, no per-stop payment capture. Co-navigation explicitly non-profit there. |
+| Cobaturage | Historical platform launched 2014 (cobaturage.fr), free, participation often cash at departure (Voile & Moteur, 2015). 2021 articles still described marketplace and online payment project. | As of 2 Dec 2026, cobaturage.fr no longer appears as that marketplace; cobaturage.com mainly editorial on collaborative sailing, linking notably to VogAvecMoi. Do not treat as active transactional competitor. |
+| ShareMySea (FR context) | Active boating classifieds. Free tier (30-day ads, 1 photo, co-navigation cost simulator). Premium €19.90 TTC/year, Premium+ €39.90 TTC/year, 7-day trial (/nos-offres). FAQ states no co-navigation commission. | Still directory and simulator, not per-leg escrow or circumnavigation route engine. |
+| FindACrew | Worldwide network (launched 1 Dec 2004, Nautycal Pty Ltd, Australia). Free signup, search, profiles, “no commissions”. At least one party must be Premium to exchange coordinates and personal messages. Public pricing (Pricing page, AUD): Premium 30 days A$75, 90 days A$150, 180 days A$270; optional photo ID verification (PIV) A$25. | Contact tool, not crew agency, not party to contracts, no escrow, no routing or formalities. ID verification optional, not transactional trust base. |
+| CrewBay | Freemium. Free: profile, ad, messages. Optional Premium (visibility, unlimited messages, photos, contact details). Official pages consulted do not publish Premium price. Terms indicate auto-renewal and no prorated refund. | Explicit clause: “Crewbay does not screen crew or boat members” and does not guarantee fitness or vessel condition. Introduction service only, no escrow or voyage tracking. |
 
-Le vide de marché n’est donc pas « trouver un équipier », déjà couvert par des clubs et des boards. C’est d’enchaîner, pour un même voyage, le matching, la caisse de bord ou le tarif cabine, le séquestre, la météo, les formalités d’entrée et la preuve de bonne fin à chaque escale.
+The market gap is therefore not “find crew,” already served by clubs and boards. It is chaining, for one voyage, matching, ship’s cash or cabin price, escrow, weather, entry formalities, and proof of completion at each port of call.
 
 ---
 
-## Cadre juridique critique
+## Critical legal framework
 
-> **Deux modes produit, jamais mélangés dans la même fiche.** En France, la co-navigation n’est légale que comme partage strict de frais, non rémunéré. Dès qu’il y a bénéfice, skipper payant ou « location avec skipper » par un particulier, on bascule dans le transport ou la location commerciale, avec titres du navire, brevet professionnel, assurance passagers, et sanctions pénales possibles.
+> **Two product modes—never mixed in the same listing.** In France, co-navigation is legal only as strict, non-remunerated cost-sharing. Once there is profit, paid skipper, or “rental with skipper” by a private individual, it becomes commercial transport or charter, with vessel titles, professional certificate, passenger insurance, and possible criminal penalties.
 
-Le flyer officiel du secrétariat d’État chargé de la Mer (« La co-navigation », DICOM/MER, juillet 2024) est la référence à suivre, pas le libellé parfois plus large de certaines CGU de places de marché. La participation ne doit pas dépasser les coûts générés par la sortie (carburant, amarrage, pique-nique, boissons, etc.) divisés par le nombre de personnes à bord, y compris le chef de bord. « En faire un commerce est un délit. » Sont interdits l’embarquement payant de passagers et la location de navire avec skipper par des particuliers, sauf navire titré pour un usage commercial et chef de bord titulaire d’un brevet de la marine marchande.
+The official flyer from the Secretary of State for the Sea (“La co-navigation”, DICOM/MER, July 2024) is the reference—not the sometimes broader wording in some marketplace terms. Participation must not exceed costs generated by the outing (fuel, mooring, picnic, drinks, etc.) divided by people on board, including skipper. “Making a business of it is an offense.” Paid passenger boarding and rental with skipper by private individuals are forbidden unless the vessel is titled for commercial use and the master holds a merchant marine certificate.
 
-Les services de l’État en Ille-et-Vilaine (communiqué mis à jour le 23 mai 2025) confirment des contrôles d’annonces en ligne de location avec skipper, des poursuites pour travail dissimulé et exercice irrégulier du commandement, et précisent qu’un marin commercial doit au minimum détenir le brevet de capitaine 200 ou le BACPN. Peines encourues citées : jusqu’à 3 ans d’emprisonnement, 45 000 € d’amende, et confiscation possible du bateau. Hors pavillon français, un équivalent fréquent est un certificat commercial de type Yachtmaster Commercial, à vérifier selon le pavillon et la zone, sans l’assimiler automatiquement au droit français.
+Ille-et-Vilaine state services (release updated 23 May 2025) confirm online listing controls for rental with skipper, prosecutions for undeclared work and irregular command, and state that a commercial seafarer must at minimum hold Capitaine 200 or BACPN (Brevet d’aptitude à la conduite des petits navires — small-craft competency certificate). Penalties cited: up to 3 years imprisonment, €45,000 fine, possible boat confiscation. Outside French flag, a frequent equivalent is a commercial Yachtmaster-type certificate—verify per flag and zone, do not automatically equate to French law.
 
-| Mode | Ce qui est permis | Ce que le produit doit imposer |
+| Mode | What is allowed | What the product must enforce |
 | --- | --- | --- |
-| A — Co-navigation / caisse de bord | Voyage que le chef de bord ferait de toute façon, participation limitée aux frais réels de la sortie ou du leg, quote-part du chef de bord incluse, zéro bénéfice. | Ledger de frais avec justificatifs, plafond automatique, interdiction d’une commission sur un « loyer ». Un frais de service plateforme de type BlaBlaCar (côté équipier, affiché, plafonné) est plus cohérent qu’une commission capitaine. Pas de tarification dynamique. |
-| B — Commercial / charter cabine ou location | Prestation lucrative, location coque nue, cabine payante ou skipper rémunéré. | Navire à utilisation commerciale (NUC) ou équivalent pavillon, skipper professionnel (capitaine 200 / BACPN ou titre étranger reconnu), assurance RC passagers, contrat commercial, commission plateforme possible, caution et états des lieux. |
+| A — Co-navigation / ship’s cash box | Voyage the skipper would take anyway; participation limited to real outing or leg costs, skipper share included, zero profit. | Expense ledger with receipts, automatic cap, no “rent” commission. BlaBlaCar-style platform service fee (crew side, displayed, capped) fits better than captain commission. No dynamic pricing. |
+| B — Commercial / cabin charter or rental | Lucrative service, bareboat rental, paid cabin, or paid skipper. | NUC (Navire à Utilisation Commerciale — commercial-use vessel) or flag equivalent, professional skipper (Capitaine 200 / BACPN or recognized foreign title), passenger liability insurance, commercial contract, possible platform commission, deposit and condition reports. |
 
-Autres contraintes incontournables pour la société éditrice :
+Other non-negotiable constraints for the operating company:
 
-- se définir comme intermédiaire de mise en relation, pas comme loueur ni transporteur ;
-- ne pas détenir de fonds sans agrément de prestataire de services de paiement (DSP2) et passer par un PSP agréé (Stripe Connect, ou équivalent type Mangopay utilisé par SamBoat) ;
-- s’immatriculer à l’ORIAS seulement si l’on intermédie de l’assurance ;
-- déclarer les vendeurs au titre de DPI-DAC7, qui couvre explicitement la location de moyen de transport (articles 1649 ter A à 1649 ter E du CGI, opérations à compter du 1er janvier 2023, [impots.gouv.fr — DPI-DAC7](https://www.impots.gouv.fr/transfert-dinformations-en-application-des-dispositifs-dpi-dac7-plateformes-deconomie-collaborative)).
+- define as matching intermediary, not lessor or carrier;
+- do not hold funds without payment service provider (PSP) license (EU PSD2) and use a licensed PSP (Stripe Connect, or Mangopay-class equivalent used by SamBoat);
+- register with ORIAS only if intermediating insurance;
+- report sellers under DAC7, which explicitly covers rental of transport means (French CGI articles 1649 ter A to 1649 ter E, operations from 1 January 2023, [impots.gouv.fr — DAC7](https://www.impots.gouv.fr/transfert-dinformations-en-application-des-dispositifs-dpi-dac7-plateformes-deconomie-collaborative)).
 
 ---
 
-## Architecture et modèle de données
+## Architecture and data model
 
-Stack recommandée, alignée sur les habitudes de Clément tout en servant le géospatial et le séquestre : FastAPI, PostgreSQL/PostGIS (plutôt que MongoDB ou SQLite pour les legs, les disponibilités et les requêtes de zone), React/Leaflet, Stripe Connect, stockage objets (S3 ou R2) pour contrats, permis, photos d’état des lieux et justificatifs de caisse de bord. Blue Intelligence alimente ports, AMP et ZEE ; NAVIGUIDE calcule la route et la fenêtre météo de chaque leg ; BI Escales porte l’autorisation et la capture.
+Recommended stack, aligned with Clément’s habits while serving geospatial and escrow: FastAPI, PostgreSQL/PostGIS (rather than MongoDB or SQLite for legs, availability, and zone queries), React/Leaflet, Stripe Connect, object storage (S3 or R2) for contracts, licenses, condition photos, and ship’s cash receipts. Blue Intelligence feeds ports, MPAs, and EEZs; NAVIGUIDE computes route and weather window per leg; BI Escales handles authorization and capture.
 
 ```text
 Users
-  rôles: skipper, owner, crew, guest, pro_charter
+  roles: skipper, owner, crew, guest, pro_charter
   identity_status, payout_account (Stripe Connect)
 
 NauticalCV
-  licenses[] (permis côtier, fluvial, capitaine 200, BACPN, Yachtmaster…)
+  licenses[] (coastal, inland, Capitaine 200, BACPN, Yachtmaster…)
   sea_miles_declared, references, insurance_docs
   verification: pending | verified | rejected | expired
 
 Boats
-  kind, home_port_id, commercial_flag (NUC ou équivalent)
+  kind, home_port_id, commercial_flag (NUC or equivalent)
   compliance_docs[], insurance_policy, deposit_amount
 
 Voyages
   skipper_id, boat_id, mode: cost_share | commercial
-  title, season, planned_route (lien NAVIGUIDE)
+  title, season, planned_route (NAVIGUIDE link)
 
 Legs
   voyage_id, origin_port_id, dest_port_id
@@ -242,97 +242,97 @@ Legs
   weather_window, entry_formalities, eez_alerts[]
   price_or_cost_share_cap, cancellation_policy
 
-Availability & SeasonalPricing   // location coque nue, mode B
-Skippers                         // skippers pro rattachés, titres à jour
+Availability & SeasonalPricing   // bareboat rental, mode B
+Skippers                         // attached pro skippers, current credentials
 Bookings
-  leg_id ou boat_id, mode, status
+  leg_id or boat_id, mode, status
   weather_clause (BMS, named_storm, gov_warning, discretionary)
 
 Payments / Escrow / Deposits
   authorization_id, capture_at (leg_departure | arrival | checkin)
-  deposit_hold, payout_at (J+1 post check-in, sauf litige)
+  deposit_hold, payout_at (D+1 post check-in, unless dispute)
 
-CostShareLedger                  // mode A uniquement
+CostShareLedger                  // mode A only
   items[] (fuel, berth, provisioning, formalities)
   receipts[], skipper_share, crew_shares[], cap_respected
 
 CheckInOutReports, Reviews, Messages
-VesselPositions                  // AIS optionnel, sinon points simulateur
+VesselPositions                  // optional AIS, else simulator points
 EmergencyEvents
-Ports / Marinas                  // 31 780 ports Blue Intelligence
+Ports / Marinas                  // 31,780 Blue Intelligence ports
 ```
 
-Flux de paiement recommandé, proche de Click&Boat, SamBoat et BlaBlaCar, mais découpé par leg.
+Recommended payment flow, close to Click&Boat, SamBoat, and BlaBlaCar, but split per leg.
 
 ```mermaid
 flowchart TD
-  book["Réservation<br/>Débit ou autorisation du prix du leg"] --> escrow["Séquestre PSP<br/>Stripe Connect, fonds non détenus en propre"]
-  escrow -->|empreinte séparée| hold["Caution<br/>Empreinte proche du check-in"]
-  escrow --> depart["Départ du leg<br/>Capture BI Escales"]
-  depart -->|check-in OK| payout["Versement J+1<br/>Sauf litige avant cut-off"]
+  book["Booking<br/>Debit or leg price authorization"] --> escrow["PSP escrow<br/>Stripe Connect, not held in-house"]
+  escrow -->|separate hold| hold["Deposit<br/>Hold near check-in"]
+  escrow --> depart["Leg departure<br/>BI Escales capture"]
+  depart -->|check-in OK| payout["D+1 payout<br/>Unless dispute before cut-off"]
 ```
 
-Limite bancaire critique : une empreinte carte en ligne expire généralement en 7 jours (documentation Stripe : 7 jours pour une transaction initiée par le client sur Visa, Mastercard, Amex, Discover ; 5 jours environ pour une Visa MIT). On ne peut donc pas bloquer une caution plusieurs semaines avant une croisière. Pratique recommandée : autoriser le prix du voyage à la réservation (ou acompte + solde à J-30 comme chez Click&Boat au-delà de 500 € et 45 jours), et ne lancer l’empreinte de caution que dans les jours précédant le check-in, éventuellement via une autorisation étendue si le MCC le permet. Ne pas supposer qu’une location de bateau bénéficie automatiquement de la fenêtre 30 jours réservée à certains MCC (hébergement).
+Critical banking limit: online card authorization typically expires in 7 days (Stripe docs: 7 days for customer-initiated Visa, Mastercard, Amex, Discover; ~5 days for Visa MIT). Cannot block a deposit weeks before a cruise. Recommended practice: authorize trip price on booking (or deposit + balance at D−30 as Click&Boat beyond €500 and 45 days), and run deposit hold only in days before check-in, possibly extended authorization if MCC allows. Do not assume boat rental automatically gets the 30-day window for some MCCs (lodging).
 
 ---
 
-## Feuille de route MVP
+## MVP roadmap
 
-Périmètre livrable en 4 à 6 semaines avec des agents cloud Cursor, sur un dépôt unique, à condition de choisir un mode juridique et un bassin pilote avant d’écrire la première ligne.
+Deliverable scope in 4–6 weeks with Cursor cloud agents, single repo, provided legal mode and pilot basin are chosen before the first line.
 
-### Phase 1 — 4 à 6 semaines, un ou deux bassins pilotes
+### Phase 1 — 4–6 weeks, one or two pilot basins
 
-Socle comptes, CV nautique (dépôt + revue manuelle), fiches bateau, voyage multi-escales, legs avec places/couchettes restantes, recherche carte Leaflet branchée sur les ports Blue Intelligence, messagerie, contrat PDF, check-in/out photo, clause météo type BMS / avis officiel, séquestre Stripe Connect et capture au départ du leg. Mode A : ledger de caisse de bord plafonné. Mode B, seulement si un loueur ou skipper pro pilote est déjà identifié. Pas d’assurance portée en propre : exiger une police du propriétaire et préparer un partenariat courtier. Routes typiques : Méditerranée (escales courtes) et/ou un couloir atlantique saisonnier (ex. Canaries – Cap-Vert – Antilles), sans viser le monde entier.
+Accounts foundation, nautical CV (upload + manual review), boat profiles, multi-leg voyage, legs with remaining berths/bunks, Leaflet search on Blue Intelligence ports, messaging, PDF contract, photo check-in/out, BMS / official notice-style weather clause, Stripe Connect escrow and capture at leg departure. Mode A: capped ship’s cash ledger. Mode B only if a pilot lessor or pro skipper is identified. No in-house insurance: require owner policy and prepare broker partnership. Typical routes: Mediterranean (short stops) and/or seasonal Atlantic corridor (e.g. Canaries – Cape Verde – Caribbean), not worldwide yet.
 
-### Phase 2 — Confiance et réseau
+### Phase 2 — Trust and network
 
-Instant Book conditionné au CV vérifié, double notation, formalités de port d’entrée et alertes ZEE/AMP par leg, fenêtre météo NAVIGUIDE, suivi d’étape (points simulateur, AIS optionnel), bouton d’urgence avec position, pages SEO port/leg, déclaration DPI-DAC7, partenariat d’assurance et rachat de caution.
+Instant Book conditioned on verified CV, dual ratings, port-entry formalities and MPA/EEZ alerts per leg, NAVIGUIDE weather window, leg tracking (simulator points, optional AIS), emergency button with position, port/leg SEO pages, DAC7 declaration, insurance partnership and deposit buy-down.
 
-### Phase 3 — Échelle
+### Phase 3 — Scale
 
-Plus de bassins et de saisons, skippers professionnels vérifiés au titre, tarif cabine commercial, éventuelle tarification dynamique uniquement en mode B, automatisation poussée des formalités, application mobile, et outils propriétaires (calendrier, pricing saisonnier).
+More basins and seasons, credential-verified pro skippers, commercial cabin pricing, dynamic pricing in mode B only, deeper formalities automation, mobile app, owner tools (calendar, seasonal pricing).
 
-### Hors périmètre volontaire de la Phase 1
+### Explicitly out of Phase 1 scope
 
-- Porter le risque d’assurance en propre, ou vendre une police sans statut ORIAS.
-- La co-navigation « lucrative déguisée », le surge pricing en mode partage de frais, et le hail temps réel type course Uber.
-- Couvrir tous les océans, scrap d’offres concurrentes, ou reprise d’inventaires tiers.
-- Détenir les fonds des utilisateurs hors PSP agréé.
-
----
-
-## Décisions à trancher
-
-Statut au 2 décembre 2026 (heure de Toronto, UTC-5) : aucune de ces décisions n’est encore tranchée par Clément.
-
-- [ ] Produit prioritaire de la Phase 1 : legs d’équipage (caisse de bord), charter cabine commercial, location coque nue, ou un hybride volontairement réduit à un bassin.
-- [ ] Bassins ou routes pilotes (ex. Côte d’Azur / Baléares, et/ou un couloir atlantique saisonnier).
-- [ ] Modèle économique : frais unique type Airbnb côté offreur, split fee, frais passager sans commission capitaine type BlaBlaCar, ou adhésion type VogAvecMoi.
-- [ ] Ouvrir ou non la co-navigation (mode A) dès le MVP, ou commencer uniquement par le flux commercial (mode B), juridiquement plus net.
-- [ ] Assurance : exigence d’une police propriétaire uniquement, ou partenariat courtier dès la Phase 1 (sans porter le risque).
-- [ ] Confirmation de la stack PostgreSQL/PostGIS + Stripe Connect, et du véhicule juridique (intermédiaire, PSP, éventuelle immatriculation ORIAS).
-
-Les quatre arbitrages à trancher en priorité avant d’ouvrir le développement de la Phase 1 sont les quatre premiers de cette liste (produit, bassins, modèle de frais, ouverture de la co-navigation).
+- Carrying insurance risk in-house, or selling policies without ORIAS status.
+- Disguised lucrative co-navigation, surge pricing in cost-share mode, Uber-style real-time hail.
+- All oceans, scraping competitor offers, or ingesting third-party inventories.
+- Holding user funds outside a licensed PSP.
 
 ---
 
-## Sources principales
+## Decisions to make
 
-Sélection des pages officielles utilisées. D’autres aides et communiqués sont cités dans le corps du texte. Consultation le 2 décembre 2026 (heure de Toronto, UTC-5).
+Status as of 2 December 2026 (Toronto time, UTC−5): none of these decisions are yet made by Clément.
 
-1. [SamBoat — fonctionnement, commission 20 %, Mangopay, versement J+1](https://www.samboat.com/help/operation-and-referencing-of-the-advertisements-133)
-2. [SamBoat — conditions d’annulation et clause BMS](https://www.samboat.fr/aide/quelles-sont-les-conditions-dannulation-dune-location-41)
-3. [Click&Boat — commission propriétaire, max. 26 %](https://help.clickandboat.com/hc/fr/articles/4416564482578-Calculer-les-tarifs-des-r%C3%A9servations-sur-mon-annonce) (2 juin 2026)
-4. [Click&Boat — CGU (assurance AXA/Allianz, Stripe/Dalenys, caution, paiement)](https://www.clickandboat.com/en/terms-and-conditions) (15 octobre 2025)
-5. [GetMyBoat — frais propriétaire 11,5 % / 14,5 %](https://getmyboat.zendesk.com/hc/en-us/articles/14264870432027-Owner-Quick-Tips) (16 novembre 2026)
-6. [Boatsetter — Fee Policy (65–88,5 %, caution 500 $, service fee non publié)](https://www.boatsetter.com/legal/fee_policy)
-7. [Boatsetter × GetMyBoat — communiqué de fusion](https://www.getmyboat.com/journal/company-news/boatsetter-getmyboat-merge/) (19 novembre 2026)
-8. [Airbnb — frais unique hôte 15,5 %](https://www.airbnb.com/resources/hosting-homes/a/how-much-does-airbnb-charge-hosts-288) (13 octobre 2026)
-9. [BlaBlaCar — frais de service passager, pas de commission conducteur](https://support.blablacar.com/fr-fr/contents/Frais-de-service-OFAtqpgO)
-10. [Ministère de la Mer — flyer officiel co-navigation](https://www.mer.gouv.fr/sites/default/files/2023-07/Flyer%20co-navigation_web.pdf) (juillet 2024)
-11. [Préfecture d’Ille-et-Vilaine — contrôles skippers, capitaine 200 / BACPN](https://www.ille-et-vilaine.gouv.fr/Actualites/Espace-presse/2025/Travail-illegal-Controles-des-annonces-en-ligne-de-location-de-navire-avec-skipper) (23 mai 2025)
-12. [impots.gouv.fr — DPI-DAC7, location de moyen de transport](https://www.impots.gouv.fr/transfert-dinformations-en-application-des-dispositifs-dpi-dac7-plateformes-deconomie-collaborative)
-13. [Stripe — durée des empreintes carte (fenêtre 7 jours)](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method)
-14. [VogAvecMoi — tarifs d’adhésion](https://www.vogavecmoi.com/fr/club/shop/plans)
-15. [FindACrew — tarifs Premium (AUD)](https://www.findacrew.com/pricing)
-16. [ShareMySea — formules 19,90 € et 39,90 € TTC/an](https://sharemysea.fr/nos-offres)
+- [ ] Phase 1 priority product: crew legs (ship’s cash), commercial cabin charter, bareboat rental, or a hybrid deliberately reduced to one basin.
+- [ ] Pilot basins or routes (e.g. French Riviera / Balearics, and/or seasonal Atlantic corridor).
+- [ ] Economic model: Airbnb-style single host fee, split fee, BlaBlaCar-style passenger fee without captain commission, or VogAvecMoi-style membership.
+- [ ] Open co-navigation (mode A) in MVP, or start with commercial flow (mode B) only, legally clearer.
+- [ ] Insurance: owner policy only, or Phase 1 broker partnership (without carrying risk).
+- [ ] Confirm PostgreSQL/PostGIS + Stripe Connect stack and legal vehicle (intermediary, PSP, possible ORIAS registration).
+
+The four arbitrages to decide before opening Phase 1 development are the first four in this list (product, basins, fee model, co-navigation opening).
+
+---
+
+## Primary sources
+
+Selection of official pages used. Other help articles and releases are cited in the body. Consulted 2 December 2026 (Toronto time, UTC−5).
+
+1. [SamBoat — operation, 20% commission, Mangopay, D+1 payout](https://www.samboat.com/help/operation-and-referencing-of-the-advertisements-133)
+2. [SamBoat — cancellation terms and BMS clause](https://www.samboat.fr/aide/quelles-sont-les-conditions-dannulation-dune-location-41)
+3. [Click&Boat — owner commission, max. 26%](https://help.clickandboat.com/hc/fr/articles/4416564482578-Calculer-les-tarifs-des-r%C3%A9servations-sur-mon-annonce) (2 Jun 2026)
+4. [Click&Boat — terms (AXA/Allianz insurance, Stripe/Dalenys, deposit, payment)](https://www.clickandboat.com/en/terms-and-conditions) (15 Oct 2025)
+5. [GetMyBoat — owner fees 11.5% / 14.5%](https://getmyboat.zendesk.com/hc/en-us/articles/14264870432027-Owner-Quick-Tips) (16 Nov 2026)
+6. [Boatsetter — Fee Policy (65–88.5%, $500 deposit, service fee not published)](https://www.boatsetter.com/legal/fee_policy)
+7. [Boatsetter × GetMyBoat — merger release](https://www.getmyboat.com/journal/company-news/boatsetter-getmyboat-merge/) (19 Nov 2026)
+8. [Airbnb — single host fee 15.5%](https://www.airbnb.com/resources/hosting-homes/a/how-much-does-airbnb-charge-hosts-288) (13 Oct 2026)
+9. [BlaBlaCar — passenger service fees, no driver commission](https://support.blablacar.com/fr-fr/contents/Frais-de-service-OFAtqpgO)
+10. [French Ministry of the Sea — official co-navigation flyer](https://www.mer.gouv.fr/sites/default/files/2023-07/Flyer%20co-navigation_web.pdf) (July 2024)
+11. [Ille-et-Vilaine prefecture — skipper listing controls, Capitaine 200 / BACPN](https://www.ille-et-vilaine.gouv.fr/Actualites/Espace-presse/2025/Travail-illegal-Controles-des-annonces-en-ligne-de-location-de-navire-avec-skipper) (23 May 2025)
+12. [impots.gouv.fr — DAC7, rental of transport means](https://www.impots.gouv.fr/transfert-dinformations-en-application-des-dispositifs-dpi-dac7-plateformes-deconomie-collaborative)
+13. [Stripe — card hold duration (7-day window)](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method)
+14. [VogAvecMoi — membership pricing](https://www.vogavecmoi.com/fr/club/shop/plans)
+15. [FindACrew — Premium pricing (AUD)](https://www.findacrew.com/pricing)
+16. [ShareMySea — plans €19.90 and €39.90 TTC/year](https://sharemysea.fr/nos-offres)

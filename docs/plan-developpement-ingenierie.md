@@ -1,29 +1,29 @@
-# NaviBoat — Plan de développement ingénierie
+# NaviBoat — Engineering development plan
 
-> Base vérifiée : `Berry-Mappemonde/NaviBoat`, branche `main`, commit `cdbf0a49` (CI verte, 2 décembre 2026, heure de Toronto, UTC-5).
-> Rédigé le 2 décembre 2026. Document de pilotage : à faire évoluer à chaque jalon. Non poussé sur GitHub.
+> Verified baseline: `Berry-Mappemonde/NaviBoat`, branch `main`, commit `cdbf0a49` (green CI, 2 December 2026, Toronto time, UTC−5).
+> Written 2 December 2026. Steering document: update at each milestone. Not pushed to GitHub.
 
-Chiffres de référence (seuls autorisés) : expédition Berry-Mappemonde 38 747 mn, départ le 15 mai 2027, équipage de 6 ; Blue Intelligence 31 780 marinas, 4 195 AMP, 285 ZEE ; tarification coût + 0,01 €.
+Reference figures (authorized only): Berry-Mappemonde expedition **38,747 nm**, departure **15 May 2027**, **crew of 6**; Blue Intelligence **31,780 marinas**, **4,195 MPAs**, **285 EEZs**; pricing **cost + €0.01**.
 
 ---
 
-## 1. Synthèse
+## 1. Summary
 
-Le MVP fusionné est un prototype fonctionnel et cohérent avec l'ADR-001 (offre unifiée typée, Mode A / Mode B, calcul coût + 0,01 €, séquestre simulé, vitrine Berry-Mappemonde), mais tout tourne sur SQLite avec `create_all`, sans utilisateurs, sans PSP réel et avec 20 ports d'échantillon. Le plan industrialise en six jalons (M1 → M6) et 10 sprints de deux semaines, du 7 décembre 2026 au 7 mai 2027, avec hypercare du 10 au 14 mai 2027, veille du départ du 15 mai 2027.
+The merged MVP is a functional prototype aligned with ADR-001 (unified typed offer, Mode A / Mode B, cost + €0.01 calculation, simulated escrow, Berry-Mappemonde showcase), but everything runs on SQLite with `create_all`, no users, no real PSP, and 20 sample ports. The plan industrializes across six milestones (M1 → M6) and 10 two-week sprints, 7 December 2026 through 7 May 2027, with hypercare 10–14 May 2027 ahead of the **15 May 2027** departure.
 
-| Indicateur (commit `cdbf0a49`) | Valeur |
+| Indicator (commit `cdbf0a49`) | Value |
 | --- | --- |
-| Endpoints REST | 14 (6 routeurs sous `/api`) |
-| Tables SQLAlchemy | 8 |
-| Tests pytest | 14 (verts) |
-| Ports seed | 20 (sur 31 780 marinas Blue Intelligence) |
-| Offres seed | 16 (10 legs Berry-Mappemonde + 2 legs « hop » + 4 offres Mode B) |
+| REST endpoints | 14 (6 routers under `/api`) |
+| SQLAlchemy tables | 8 |
+| pytest tests | 14 (green) |
+| Seed ports | 20 (of 31,780 Blue Intelligence marinas) |
+| Seed offers | 16 (10 Berry-Mappemonde legs + 2 “hop” legs + 4 Mode B offers) |
 
 ---
 
-## 2. Baseline M0 — inventaire vérifié
+## 2. Baseline M0 — verified inventory
 
-### 2.1 Arborescence
+### 2.1 Tree
 
 ```
 .github/workflows/ci.yml
@@ -42,130 +42,130 @@ frontend/
   src/{App.tsx,MapView.tsx,api.ts,main.tsx,styles.css,vite-env.d.ts}
 ```
 
-### 2.2 Endpoints existants (préfixe `/api`)
+### 2.2 Existing endpoints (prefix `/api`)
 
-| Méthode | Chemin | Fichier | Rôle |
+| Method | Path | File | Role |
 | --- | --- | --- | --- |
-| GET | `/health` | `routes/health.py` | Sonde de vie |
-| GET | `/offers` | `routes/offers.py` | Liste filtrée `offer_type`, `legal_mode`, `active_only` |
-| GET | `/offers/{offer_id}` | `routes/offers.py` | Détail offre |
-| GET | `/offers/{offer_id}/compliance` | `routes/offers.py` | Résultat de `validate_offer_compliance` |
-| GET | `/ports` | `routes/ports.py` | Recherche nom `q` + bbox `min_lat/max_lat/min_lon/max_lon`, `limit` ≤ 2000 |
-| GET | `/ports/catalog/stats` | `routes/ports.py` | Compteurs de référence 31 780 / 4 195 / 285 (constantes) + ports/offres seed |
-| GET | `/voyages` | `routes/voyages.py` | Liste (option `showcase_only`) |
-| GET | `/voyages/showcase/berry-mappemonde` | `routes/voyages.py` | Vitrine (`voyage-berry-mappemonde`) |
-| GET | `/voyages/{voyage_id}` | `routes/voyages.py` | Détail voyage + legs |
-| GET | `/pricing/preview` | `routes/pricing.py` | Ventilation coût + frais PSP + 0,01 € |
-| POST | `/bookings` | `routes/bookings.py` | Réservation + autorisation séquestre simulée |
-| POST | `/bookings/escrow/{escrow_id}/departure` | `routes/bookings.py` | Capture au départ du leg |
-| POST | `/bookings/escrow/{escrow_id}/arrival` | `routes/bookings.py` | Capture à l'arrivée |
-| POST | `/bookings/escrow/{escrow_id}/release` | `routes/bookings.py` | Libération après fenêtre de versement |
+| GET | `/health` | `routes/health.py` | Liveness probe |
+| GET | `/offers` | `routes/offers.py` | Filtered list `offer_type`, `legal_mode`, `active_only` |
+| GET | `/offers/{offer_id}` | `routes/offers.py` | Offer detail |
+| GET | `/offers/{offer_id}/compliance` | `routes/offers.py` | `validate_offer_compliance` result |
+| GET | `/ports` | `routes/ports.py` | Name search `q` + bbox `min_lat/max_lat/min_lon/max_lon`, `limit` ≤ 2000 |
+| GET | `/ports/catalog/stats` | `routes/ports.py` | Reference counts 31,780 / 4,195 / 285 (constants) + seed ports/offers |
+| GET | `/voyages` | `routes/voyages.py` | List (optional `showcase_only`) |
+| GET | `/voyages/showcase/berry-mappemonde` | `routes/voyages.py` | Showcase (`voyage-berry-mappemonde`) |
+| GET | `/voyages/{voyage_id}` | `routes/voyages.py` | Voyage detail + legs |
+| GET | `/pricing/preview` | `routes/pricing.py` | Breakdown cost + PSP fees + €0.01 |
+| POST | `/bookings` | `routes/bookings.py` | Booking + simulated escrow authorization |
+| POST | `/bookings/escrow/{escrow_id}/departure` | `routes/bookings.py` | Capture at leg departure |
+| POST | `/bookings/escrow/{escrow_id}/arrival` | `routes/bookings.py` | Capture at arrival |
+| POST | `/bookings/escrow/{escrow_id}/release` | `routes/bookings.py` | Release after payout window |
 
-### 2.3 Modèles
+### 2.3 Models
 
-| Table | Modèle | Points clés |
+| Table | Model | Key points |
 | --- | --- | --- |
-| `offers` | `Offer` | `offer_type` × `legal_mode`, champs Mode A (`daily_cost_cap_per_person_eur`, `zero_profit_acknowledged`, `skipper_equal_share`) et Mode B (`nuc_flag`, `skipper_credential`, `passenger_liability_insurance_ref`, `deposit_amount_eur`), `base_amount_eur` en `Float` |
-| `cost_share_ledgers` | `CostShareLedger` | Mode A, `items_json` texte, `cap_respected` booléen déclaratif |
-| `ports` | `Port` | `latitude`/`longitude` `Float`, commentaire « PostGIS-ready » |
-| `tariff_config` | `TariffConfig` | `naviboat_fee_amount` 0,01, `psp_fee_percent` 0,029, `psp_fee_fixed` 0,25, `effective_from/to` |
+| `offers` | `Offer` | `offer_type` × `legal_mode`, Mode A fields (`daily_cost_cap_per_person_eur`, `zero_profit_acknowledged`, `skipper_equal_share`) and Mode B (`nuc_flag`, `skipper_credential`, `passenger_liability_insurance_ref`, `deposit_amount_eur`), `base_amount_eur` as `Float` |
+| `cost_share_ledgers` | `CostShareLedger` | Mode A, `items_json` text, declarative `cap_respected` boolean |
+| `ports` | `Port` | `latitude`/`longitude` `Float`, “PostGIS-ready” comment |
+| `tariff_config` | `TariffConfig` | `naviboat_fee_amount` 0.01, `psp_fee_percent` 0.029, `psp_fee_fixed` 0.25, `effective_from/to` |
 | `voyages` | `Voyage` | `showcase_flag`, `total_distance_nm`, `departure_date`, `crew_size` |
 | `voyage_legs` | `VoyageLeg` | `leg_index`, ports, `departure_at`, `arrival_eta`, `distance_nm`, `berths_total/left` |
-| `bookings` | `Booking` | `guest_name` texte libre, statut `BookingStatus` |
-| `escrow_authorizations` | `EscrowAuthorization` | 1 par booking, `ALLOWED_TRANSITIONS` authorized → capture_pending → captured → released, branche refunded |
+| `bookings` | `Booking` | free-text `guest_name`, `BookingStatus` |
+| `escrow_authorizations` | `EscrowAuthorization` | 1 per booking, `ALLOWED_TRANSITIONS` authorized → capture_pending → captured → released, refunded branch |
 
-Enums (`models/enums.py`) : `OfferType` (4), `LegalMode` (2, alias ADR `cost_share` / `commercial`), `BookingStatus` (4), `EscrowStatus` (5), `CaptureTrigger` (`leg_departure`, `leg_arrival`, `checkin`).
+Enums (`models/enums.py`): `OfferType` (4), `LegalMode` (2, ADR alias `cost_share` / `commercial`), `BookingStatus` (4), `EscrowStatus` (5), `CaptureTrigger` (`leg_departure`, `leg_arrival`, `checkin`).
 
 ### 2.4 Services, seed, frontend, CI
 
-- `services/pricing.py` : `Decimal` + `ROUND_HALF_UP`, `total = base + psp + naviboat_fee`, tarif lu dans `TariffConfig` (créé à la volée s'il manque).
-- `services/escrow.py` : machine à états en mémoire de transaction, pas de PSP.
-- `services/validation.py` : règles Mode A / Mode B appliquées au moment du `POST /bookings` uniquement.
-- `seed/run_seed.py` : 20 ports, voyage vitrine (38 747 mn, 15 mai 2027, équipage de 6, 10 legs), `voyage-med-hop`, `voyage-atlantic-hop`, 4 offres Mode B.
-- Frontend React 18 + Vite 5 + TypeScript 5.6 + `react-leaflet` 4 : vues `explore` / `berry`, filtres, ventilation de prix, polylignes droites entre ports, tuiles OSM sans clé.
-- CI `.github/workflows/ci.yml` : job `backend` (Python 3.11, pytest) et job `frontend` (Node 20, typecheck + build) ; push sur `main` et `"paypal-*"`.
+- `services/pricing.py`: `Decimal` + `ROUND_HALF_UP`, `total = base + psp + naviboat_fee`, tariff read from `TariffConfig` (created on the fly if missing).
+- `services/escrow.py`: in-memory transaction state machine, no PSP.
+- `services/validation.py`: Mode A / Mode B rules applied only at `POST /bookings`.
+- `seed/run_seed.py`: 20 ports, showcase voyage (**38,747 nm**, **15 May 2027**, **crew of 6**, 10 legs), `voyage-med-hop`, `voyage-atlantic-hop`, 4 Mode B offers.
+- Frontend React 18 + Vite 5 + TypeScript 5.6 + `react-leaflet` 4: `explore` / `berry` views, filters, price breakdown, straight polylines between ports, OSM tiles without key.
+- CI `.github/workflows/ci.yml`: `backend` job (Python 3.11, pytest) and `frontend` job (Node 20, typecheck + build); push on `main` and `"paypal-*"`.
 
-### 2.5 Écarts constatés à industrialiser
+### 2.5 Gaps to industrialize
 
-| # | Écart | Preuve | Gravité |
+| # | Gap | Evidence | Severity |
 | --- | --- | --- | --- |
-| G1 | SQLite + `Base.metadata.create_all`, aucune migration | `database.py` `init_db()` | Bloquant prod |
-| G2 | Montants en `Float` en base | `Offer.base_amount_eur`, `EscrowAuthorization.authorized_amount_eur` | Bloquant finance |
-| G3 | Aucun utilisateur, auth ni RBAC | `Booking.guest_name` texte libre | Bloquant |
-| G4 | Séquestre 100 % simulé, sans idempotence, sans void/refund exposé | `services/escrow.py`, `routes/bookings.py` | Bloquant |
-| G5 | Conformité Mode A/B seulement applicative, au checkout | `assert_offer_valid` dans `create_booking` | Élevée |
-| G6 | `voyage_leg` commercial accepté avec NUC OU assurance (ADR exige toutes les preuves) | `validation.py` | Élevée |
-| G7 | `berths_left` jamais décrémenté, pas de verrou de concurrence | `create_booking_with_escrow` | Élevée |
-| G8 | Somme des `distance_nm` des 10 legs seed = 25 700 mn, différente du total 38 747 mn ; `departure_at` identique pour les 10 legs | `BERRY_LEG_CHAIN`, `base_depart` | Moyenne |
-| G9 | Bbox flottante sans index spatial ni antiméridien ; le front charge `limit=500` ports d'un coup | `routes/ports.py`, `api.ts` | Moyenne |
-| G10 | `offer-skippered-cannes` titré « Cannes » mais `origin_port_id = port-split` | `_seed_sample_offers` | Faible |
-| G11 | CORS codé en dur, `datetime.utcnow` naïf, libellé de frais en anglais | `main.py`, modèles, `pricing.py` | Faible |
-| G12 | Pas de lint, typage Python, couverture, tests front ni E2E ; filtre `"paypal-*"` | `ci.yml` | Moyenne |
+| G1 | SQLite + `Base.metadata.create_all`, no migrations | `database.py` `init_db()` | Prod blocker |
+| G2 | Amounts as `Float` in DB | `Offer.base_amount_eur`, `EscrowAuthorization.authorized_amount_eur` | Finance blocker |
+| G3 | No users, auth, or RBAC | free-text `Booking.guest_name` | Blocker |
+| G4 | 100% simulated escrow, no idempotency, no void/refund exposed | `services/escrow.py`, `routes/bookings.py` | Blocker |
+| G5 | Mode A/B compliance only at checkout | `assert_offer_valid` in `create_booking` | High |
+| G6 | commercial `voyage_leg` accepted with NUC OR insurance (ADR requires all proofs) | `validation.py` | High |
+| G7 | `berths_left` never decremented, no concurrency lock | `create_booking_with_escrow` | High |
+| G8 | Sum of 10 seed legs `distance_nm` = 25,700 nm, different from total **38,747 nm**; identical `departure_at` for all 10 legs | `BERRY_LEG_CHAIN`, `base_depart` | Medium |
+| G9 | Floating bbox without spatial index or antimeridian; front loads `limit=500` ports at once | `routes/ports.py`, `api.ts` | Medium |
+| G10 | `offer-skippered-cannes` titled “Cannes” but `origin_port_id = port-split` | `_seed_sample_offers` | Low |
+| G11 | Hard-coded CORS, naive `datetime.utcnow`, fee labels in English | `main.py`, models, `pricing.py` | Low |
+| G12 | No lint, Python typing, coverage, front tests or E2E; `"paypal-*"` filter | `ci.yml` | Medium |
 
 ---
 
-## 3. Architecture cible
+## 3. Target architecture
 
 ```
-[Navigateur React/TS + Leaflet] --HTTPS--> [API FastAPI (uvicorn/gunicorn)]
+[Browser React/TS + Leaflet] --HTTPS--> [API FastAPI (uvicorn/gunicorn)]
 [API] --SQLAlchemy 2 / Alembic--> [PostgreSQL 16 + PostGIS 3.4]
-[API] --enqueue / cache--> [Redis] --> [Workers Arq : captures planifiées, réconciliation, ingestion]
-[PSP Stripe Connect | PayPal] --webhooks signés--> [API /webhooks] --outbox--> [Workers]
-[Workers] --API PSP (Idempotency-Key)--> [PSP]
-[Pipeline Blue Intelligence (Blue-Intelligence-Map)] --GeoJSON / ETL--> [PostGIS : ports, mpas, eez]
-[NAVIGUIDE Simulator] --routes, ETA, météo--> [API services/naviguide_client.py]
-[Stockage objet S3 (justificatifs, KYC, contrats)] <-- [API]
-[OpenTelemetry + Sentry + logs JSON] <-- API, Workers, Front
+[API] --enqueue / cache--> [Redis] --> [Arq workers: scheduled captures, reconciliation, ingest]
+[PSP Stripe Connect | PayPal] --signed webhooks--> [API /webhooks] --outbox--> [Workers]
+[Workers] --PSP API (Idempotency-Key)--> [PSP]
+[Blue Intelligence pipeline (Blue-Intelligence-Map)] --GeoJSON / ETL--> [PostGIS: ports, mpas, eez]
+[NAVIGUIDE Simulator] --routes, ETA, weather--> [API services/naviguide_client.py]
+[Object storage S3 (receipts, KYC, contracts)] <-- [API]
+[OpenTelemetry + Sentry + JSON logs] <-- API, Workers, Front
 ```
 
-### ADR proposées
+### Proposed ADRs
 
-| ADR | Décision | Justification | Alternative écartée |
+| ADR | Decision | Rationale | Rejected alternative |
 | --- | --- | --- | --- |
-| ADR-002 | PostgreSQL 16 + PostGIS 3.4, `geography(Point/MultiPolygon, 4326)` + index GiST | Requêtes bbox/rayon indexées, `ST_Intersects` AMP/ZEE, déjà visé par l'ADR-001 | MongoDB géospatial (pas de contraintes relationnelles fortes) |
-| ADR-003 | Alembic, migrations expand/contract, plus aucun `create_all` hors tests | Zéro downtime, rejouable | `create_all` actuel |
-| ADR-004 | Montants en unités mineures `BIGINT` (centimes) + `currency CHAR(3)` | Pas d'erreurs flottantes, ledger exact | `Float` actuel |
-| ADR-005 | Ledger en partie double interne, source de vérité ; PSP = source de vérité des fonds | Réconciliation, audit, litiges | Statut porté par la seule table escrow |
-| ADR-006 | Stripe Connect (comptes Express, `capture_method=manual`, charges séparées + transferts) en PSP principal ; adaptateur PayPal (savoir-faire `BI-Escales-PayPal`) derrière la même interface `PaymentProvider` | KYC/KYB délégué, payouts multi-pays, empreinte carte | PSP unique codé en dur |
-| ADR-007 | Redis + Arq (async natif) pour tâches planifiées et outbox | Cohérent FastAPI async, léger | Celery (plus lourd) |
-| ADR-008 | Auth OIDC externe (JWT RS256) + RBAC applicatif en base | Pas de gestion de mots de passe maison | Sessions maison |
-| ADR-009 | Carte : Leaflet conservé (ADR-001) ; points en GeoJSON clusterisé par viewport, polygones AMP/ZEE en tuiles vectorielles `ST_AsMVT` | 31 780 points + polygones lourds fluides | Envoyer tout le référentiel au client |
-| ADR-010 | Déploiement conteneurisé, staging + prod (cible Render, à confirmer) | Blueprints, Postgres managé, preview envs | VPS manuel |
+| ADR-002 | PostgreSQL 16 + PostGIS 3.4, `geography(Point/MultiPolygon, 4326)` + GiST index | Indexed bbox/radius queries, `ST_Intersects` MPA/EEZ, already targeted by ADR-001 | MongoDB geospatial (weaker relational constraints) |
+| ADR-003 | Alembic, expand/contract migrations, no `create_all` outside tests | Zero downtime, replayable | current `create_all` |
+| ADR-004 | Amounts in minor units `BIGINT` (cents) + `currency CHAR(3)` | No float errors, exact ledger | current `Float` |
+| ADR-005 | Internal double-entry ledger as source of truth; PSP = source of truth for funds | Reconciliation, audit, disputes | status on escrow table only |
+| ADR-006 | Stripe Connect (Express accounts, `capture_method=manual`, separate charges + transfers) as primary PSP; PayPal adapter (`BI-Escales-PayPal` know-how) behind same `PaymentProvider` interface | Delegated KYC/KYB, multi-country payouts, card hold | Hard-coded single PSP |
+| ADR-007 | Redis + Arq (async-native) for scheduled tasks and outbox | Fits FastAPI async, lightweight | Celery (heavier) |
+| ADR-008 | External OIDC auth (JWT RS256) + app RBAC in DB | No home-grown passwords | Home-grown sessions |
+| ADR-009 | Map: keep Leaflet (ADR-001); points as viewport-clustered GeoJSON, MPA/EEZ polygons as vector tiles `ST_AsMVT` | 31,780 points + heavy polygons stay fluid | Send full dataset to client |
+| ADR-010 | Containerized deploy, staging + prod (Render target, TBC) | Blueprints, managed Postgres, preview envs | Manual VPS |
 
 ---
 
-## 4. Modèle de données & cloisonnement Mode A / Mode B
+## 4. Data model & Mode A / Mode B isolation
 
-### 4.1 Tables cibles
+### 4.1 Target tables
 
-| Domaine | Tables | Contraintes clés |
+| Domain | Tables | Key constraints |
 | --- | --- | --- |
-| Identité | `users`, `user_roles`, `profiles` (PII chiffrées) | `UNIQUE(oidc_sub)`, rôles énumérés |
-| Flotte & titres | `vessels`, `skipper_credentials`, `insurance_policies`, `documents` | `credential_type IN (capitaine_200, bacpn, titre_etranger)`, `verified_at`, `expires_at` |
-| Catalogue | `offers` (étendue), `availability` | `EXCLUDE USING gist (vessel_id WITH =, period WITH &&)` pour coque nue |
+| Identity | `users`, `user_roles`, `profiles` (encrypted PII) | `UNIQUE(oidc_sub)`, enumerated roles |
+| Fleet & credentials | `vessels`, `skipper_credentials`, `insurance_policies`, `documents` | `credential_type IN (capitaine_200, bacpn, titre_etranger)`, `verified_at`, `expires_at` |
+| Catalog | `offers` (extended), `availability` | `EXCLUDE USING gist (vessel_id WITH =, period WITH &&)` for bareboat |
 | Voyages | `voyages`, `voyage_legs` (+ `route geography(LineString)`) | `UNIQUE(voyage_id, leg_index)`, `CHECK (berths_left BETWEEN 0 AND berths_total)` |
-| Référentiel BI | `ports`, `mpas`, `eez`, `port_mpa`, `port_eez` | GiST sur `geom`, `source_version`, `source_id` unique |
-| Réservations | `bookings`, `booking_seats` | Verrou `SELECT … FOR UPDATE` sur le leg |
-| Mode A | `cost_share_ledgers`, `cost_share_items`, `receipts` | items justifiés, plafond recalculé en base |
-| Mode B | `invoices`, `invoice_lines`, `tax_rates` | facture interdite si `legal_mode = co_navigation` |
-| Finance | `payment_intents`, `escrow_holds`, `ledger_accounts`, `journal_entries`, `journal_lines`, `payouts`, `disputes`, `psp_events`, `idempotency_keys`, `outbox` | équilibre débit = crédit par écriture, `UNIQUE(psp_event_id)` |
-| Paramétrage | `tariff_config` (versionnée) | `EXCLUDE` sur chevauchement de période |
-| Audit | `audit_log` | append-only, chaînage de hash |
+| BI reference | `ports`, `mpas`, `eez`, `port_mpa`, `port_eez` | GiST on `geom`, `source_version`, unique `source_id` |
+| Bookings | `bookings`, `booking_seats` | `SELECT … FOR UPDATE` lock on leg |
+| Mode A | `cost_share_ledgers`, `cost_share_items`, `receipts` | justified items, cap recalculated in DB |
+| Mode B | `invoices`, `invoice_lines`, `tax_rates` | invoice forbidden if `legal_mode = co_navigation` |
+| Finance | `payment_intents`, `escrow_holds`, `ledger_accounts`, `journal_entries`, `journal_lines`, `payouts`, `disputes`, `psp_events`, `idempotency_keys`, `outbox` | balanced debits = credits per entry, `UNIQUE(psp_event_id)` |
+| Configuration | `tariff_config` (versioned) | `EXCLUDE` on overlapping periods |
+| Audit | `audit_log` | append-only, hash chain |
 
-### 4.2 Règles Mode A / Mode B
+### 4.2 Mode A / Mode B rules
 
-| Règle | Mode A `co_navigation` | Mode B `commercial_charter` |
+| Rule | Mode A `co_navigation` | Mode B `commercial_charter` |
 | --- | --- | --- |
-| Types d'offre | `voyage_leg` uniquement | `bareboat`, `skippered_charter`, `cabin`, `voyage_leg` |
-| Prix | plafond de participation / jour / personne, soldé sur ledger | prix de location ou de charter |
-| Bénéfice | interdit, quote-part du chef de bord incluse | autorisé |
-| Pièces | justificatifs de frais | NUC, brevet capitaine 200 / BACPN ou titre reconnu, assurance RC passagers |
-| Caution | interdite | autorisée (empreinte proche du check-in) |
-| Document financier | relevé de caisse de bord, pas de facture de transport | contrat + facture avec TVA |
-| Frais NaviBoat | 0,01 € | 0,01 € |
-| DAC7 | qualification avec un conseil | déclarable |
+| Offer types | `voyage_leg` only | `bareboat`, `skippered_charter`, `cabin`, `voyage_leg` |
+| Price | participation cap / day / person, settled on ledger | rental or charter price |
+| Profit | forbidden, skipper share included | allowed |
+| Documents | expense receipts | NUC, Capitaine 200 / BACPN or recognized title, passenger liability insurance |
+| Deposit | forbidden | allowed (hold near check-in) |
+| Financial document | ship’s cash box statement, no transport invoice | contract + VAT invoice |
+| NaviBoat fee | €0.01 | €0.01 |
+| DAC7 | qualify with counsel | declarable |
 
-### 4.3 Contraintes SQL (migration Alembic)
+### 4.3 SQL constraints (Alembic migration)
 
 ```sql
 ALTER TABLE offers ADD CONSTRAINT ck_offer_type_mode
@@ -181,202 +181,202 @@ ALTER TABLE offers ADD CONSTRAINT ck_mode_b
 ALTER TABLE offers ADD CONSTRAINT ck_voyage_leg
   CHECK (offer_type <> 'voyage_leg' OR (
     origin_port_id IS NOT NULL AND dest_port_id IS NOT NULL AND voyage_id IS NOT NULL));
--- invoices : trigger BEFORE INSERT refusant toute facture liée à une offre Mode A
--- legal_mode immuable après publication : trigger BEFORE UPDATE
+-- invoices: BEFORE INSERT trigger rejecting any invoice linked to Mode A offer
+-- legal_mode immutable after publish: BEFORE UPDATE trigger
 ```
 
 ---
 
-## 5. Moteur financier « coût + 0,01 € » & séquestre
+## 5. “Cost + €0.01” financial engine & escrow
 
-`total = montant_offre_ou_quote_part + frais_psp_réels + 0,01 €`
+`total = offer_amount_or_share + real_psp_fees + €0.01`
 
-- Le calcul reste dans `backend/app/services/pricing.py`, passé en entiers (centimes), tarif lu dans `TariffConfig`.
-- Les frais PSP affichés au checkout sont une estimation à partir du barème ; les frais réels proviennent de la balance transaction du PSP et sont régularisés dans le ledger.
+- Calculation stays in `backend/app/services/pricing.py`, moved to integer (cents), tariff from `TariffConfig`.
+- PSP fees shown at checkout are estimates from the schedule; real fees come from PSP transaction balance and are regularized in the ledger.
 
-### 5.1 Machine à états du séquestre (cible)
+### 5.1 Target escrow state machine
 
 `requires_payment_method` → `authorized` → (`reauth_required` → `authorized`) → `capture_scheduled` → `captured` → `payout_pending` → `paid_out`
-Branches : `authorized`/`capture_scheduled` → `voided` (annulation avant capture) ; `captured` → `refunded_partial` / `refunded` ; `captured`/`paid_out` → `disputed` → `dispute_won` / `dispute_lost` ; tout état PSP → `failed`.
+Branches: `authorized`/`capture_scheduled` → `voided` (cancel before capture); `captured` → `refunded_partial` / `refunded`; `captured`/`paid_out` → `disputed` → `dispute_won` / `dispute_lost`; any PSP state → `failed`.
 
-Déclencheurs : `leg.departed` (check-in signé par le capitaine), `leg.arrived` (arrivée d'escale), `booking.cancelled`, clause météo, expiration d'autorisation.
+Triggers: `leg.departed` (check-in signed by captain), `leg.arrived` (port arrival), `booking.cancelled`, weather clause, authorization expiry.
 
-### 5.2 Écritures du ledger (centimes)
+### 5.2 Ledger entries (cents)
 
-| Événement | Débit | Crédit |
+| Event | Debit | Credit |
 | --- | --- | --- |
-| Autorisation | — (hors bilan, `escrow_holds`) | — |
-| Capture | `psp_clearing` | `escrow_liability` (base) + `naviboat_fee_revenue` (0,01 €) + `psp_fee_recovery` |
-| Frais PSP réels | `psp_fee_expense` | `psp_clearing` |
-| Versement J+1 | `escrow_liability` | `host_payable` → `psp_clearing` au payout |
-| Remboursement | `escrow_liability` | `psp_clearing` |
-| Régularisation Mode A (sous plafond) | `escrow_liability` | `guest_refund` |
+| Authorization | — (off-balance, `escrow_holds`) | — |
+| Capture | `psp_clearing` | `escrow_liability` (base) + `naviboat_fee_revenue` (€0.01) + `psp_fee_recovery` |
+| Real PSP fees | `psp_fee_expense` | `psp_clearing` |
+| D+1 payout | `escrow_liability` | `host_payable` → `psp_clearing` on payout |
+| Refund | `escrow_liability` | `psp_clearing` |
+| Mode A regularization (under cap) | `escrow_liability` | `guest_refund` |
 
-Invariants : somme des débits = somme des crédits par `journal_entry` (trigger différé) ; aucun solde négatif sur `escrow_liability` par booking.
+Invariants: sum of debits = sum of credits per `journal_entry` (deferred trigger); no negative `escrow_liability` balance per booking.
 
-### 5.3 Fiabilité
+### 5.3 Reliability
 
-- Clés d'idempotence : en-tête `Idempotency-Key` sur tout POST financier, table `idempotency_keys(key, request_hash, response, expires_at)` ; même clé transmise au PSP.
-- Webhooks signés : vérification `Stripe-Signature` (ou PayPal `verify-webhook-signature`), stockage brut dans `psp_events` avec `UNIQUE(event_id)`, traitement asynchrone, rejouable.
-- Outbox transactionnelle pour toute action PSP déclenchée par un changement d'état.
-- Autorisation carte limitée à 7 jours en général : enregistrement du moyen de paiement (SetupIntent) à la réservation, autorisation off-session à J-7 du leg, capture au départ ou à l'arrivée, gestion SCA.
-- Annulation / void automatique : job Arq sur legs annulés, autorisations expirées, conditions météo.
-- Réconciliation quotidienne : rapprochement ledger ↔ balance transactions ↔ payouts, rapport d'écarts, alerte si écart > 0 centime.
-- KYC/KYB : comptes connectés Stripe Express (capitaines, loueurs), payouts bloqués tant que `charges_enabled`/`payouts_enabled` faux ; pièces Mode B revues par `ops_compliance`.
+- Idempotency keys: `Idempotency-Key` header on all financial POSTs, table `idempotency_keys(key, request_hash, response, expires_at)`; same key sent to PSP.
+- Signed webhooks: verify `Stripe-Signature` (or PayPal `verify-webhook-signature`), store raw in `psp_events` with `UNIQUE(event_id)`, async processing, replayable.
+- Transactional outbox for any PSP action triggered by state change.
+- Card authorization generally limited to 7 days: save payment method (SetupIntent) at booking, off-session authorization at D−7 before leg, capture at departure or arrival, SCA handling.
+- Auto cancel/void: Arq job on cancelled legs, expired authorizations, weather conditions.
+- Daily reconciliation: ledger ↔ balance transactions ↔ payouts, variance report, alert if variance > 0 cent.
+- KYC/KYB: Stripe Connect Express (captains, lessors), payouts blocked while `charges_enabled`/`payouts_enabled` false; Mode B documents reviewed by `ops_compliance`.
 
 ---
 
-## 6. Intégration des actifs Berry-Mappemonde
+## 6. Berry-Mappemonde asset integration
 
 ### 6.1 Blue Intelligence → PostGIS
 
-1. Contrat d'export : GeoJSON versionné produit par `Blue-Intelligence-Map` (modules `backend/app/services/marina_world.py`, `zee_crossings.py`, `geojson_import.py`, workflow `weekly-data-build.yml`).
-2. ETL `backend/app/ingest/blue_intelligence/` : chargement en table de staging, validation (géométries `ST_IsValid`, SRID 4326, doublons), upsert idempotent par `source_id`, `source_version`.
-3. Contrôles de comptage bloquants : 31 780 marinas, 4 195 AMP, 285 ZEE ; `/api/ports/catalog/stats` lit les comptes réels en base au lieu des constantes.
-4. Index : GiST sur `geom`, `pg_trgm` sur `name`, colonnes géométriques simplifiées par niveau de zoom pour AMP/ZEE.
-5. Jointures précalculées `port_mpa` / `port_eez` (`ST_Intersects`, `ST_DWithin`) pour alerter « zone sensible » sur chaque leg.
-6. Licence : vérifier `backend/data/LICENSE_EEZ_v12.txt` (Blue-Intelligence-Map) pour l'usage commercial.
+1. Export contract: versioned GeoJSON from `Blue-Intelligence-Map` (`backend/app/services/marina_world.py`, `zee_crossings.py`, `geojson_import.py`, `weekly-data-build.yml`).
+2. ETL `backend/app/ingest/blue_intelligence/`: load to staging, validation (`ST_IsValid` geometries, SRID 4326, duplicates), idempotent upsert by `source_id`, `source_version`.
+3. Blocking count checks: **31,780 marinas**, **4,195 MPAs**, **285 EEZs**; `/api/ports/catalog/stats` reads real DB counts instead of constants.
+4. Indexes: GiST on `geom`, `pg_trgm` on `name`, simplified geometries per zoom for MPA/EEZ.
+5. Precomputed `port_mpa` / `port_eez` joins (`ST_Intersects`, `ST_DWithin`) to flag “sensitive zone” on each leg.
+6. License: verify `backend/data/LICENSE_EEZ_v12.txt` (Blue-Intelligence-Map) for commercial use.
 
-API viewport : `GET /api/geo/ports?bbox=minLon,minLat,maxLon,maxLat&zoom=z` (`ST_MakeEnvelope`, gestion de l'antiméridien par découpage de bbox, clustering serveur aux faibles zooms), `GET /api/geo/tiles/{layer}/{z}/{x}/{y}.mvt` pour `mpas` et `eez`. Cibles : p95 < 150 ms (bbox), payload < 200 Ko, cache Redis + ETag.
+API viewport: `GET /api/geo/ports?bbox=minLon,minLat,maxLon,maxLat&zoom=z` (`ST_MakeEnvelope`, antimeridian bbox split, server clustering at low zoom), `GET /api/geo/tiles/{layer}/{z}/{x}/{y}.mvt` for `mpas` and `eez`. Targets: p95 < 150 ms (bbox), payload < 200 KB, Redis cache + ETag.
 
-Frontend : `frontend/src/map/` (hook `useViewportPorts` avec debounce sur `moveend`, couche cluster, couches AMP/ZEE activables), suppression du chargement global `fetchPorts()`.
+Frontend: `frontend/src/map/` (`useViewportPorts` hook with debounced `moveend`, cluster layer, toggleable MPA/EEZ layers), remove global `fetchPorts()` load.
 
 ### 6.2 NAVIGUIDE Simulator
 
-- Client `backend/app/services/naviguide_client.py` (HTTP, timeouts, retries, cache) : route, distance, ETA, fenêtres météo par leg.
-- `voyage_legs.route geography(LineString)` + `distance_nm` calculée ; le front dessine la route réelle au lieu de segments droits.
-- Vitrine Berry-Mappemonde : voyage `voyage-berry-mappemonde` (38 747 mn, départ le 15 mai 2027, équipage de 6) ; test d'invariant : somme des legs = 38 747 mn, chronologie `departure_at` croissante, `berths_total` = 6.
-- Mode dégradé si NAVIGUIDE indisponible : dernière route connue + bannière.
+- Client `backend/app/services/naviguide_client.py` (HTTP, timeouts, retries, cache): route, distance, ETA, weather windows per leg.
+- `voyage_legs.route geography(LineString)` + computed `distance_nm`; front draws real route instead of straight segments.
+- Berry-Mappemonde showcase: voyage `voyage-berry-mappemonde` (**38,747 nm**, departure **15 May 2027**, **crew of 6**); invariant test: sum of legs = **38,747 nm**, ascending `departure_at`, `berths_total` = **6**.
+- Degraded mode if NAVIGUIDE unavailable: last known route + banner.
 
 ---
 
-## 7. Feuille de route M0 → M6
+## 7. Roadmap M0 → M6
 
-Sprints de deux semaines (heure de Toronto, UTC-5). Pause du 21 décembre 2026 au 1er janvier 2027.
+Two-week sprints (Toronto time, UTC−5). Break 21 December 2026 – 1 January 2027.
 
 | Sprint | Dates |
 | --- | --- |
-| S1 | 7 → 18 déc. 2026 |
-| S2 | 4 → 15 janv. 2027 |
-| S3 | 18 → 29 janv. 2027 |
-| S4 | 1er → 12 févr. 2027 |
-| S5 | 15 → 26 févr. 2027 |
-| S6 | 1er → 12 mars 2027 |
-| S7 | 15 → 26 mars 2027 |
-| S8 | 29 mars → 9 avr. 2027 |
-| S9 | 12 → 23 avr. 2027 |
-| S10 | 26 avr. → 7 mai 2027 |
-| Hypercare | 10 → 14 mai 2027 |
+| S1 | 7 → 18 Dec 2026 |
+| S2 | 4 → 15 Jan 2027 |
+| S3 | 18 → 29 Jan 2027 |
+| S4 | 1 → 12 Feb 2027 |
+| S5 | 15 → 26 Feb 2027 |
+| S6 | 1 → 12 Mar 2027 |
+| S7 | 15 → 26 Mar 2027 |
+| S8 | 29 Mar → 9 Apr 2027 |
+| S9 | 12 → 23 Apr 2027 |
+| S10 | 26 Apr → 7 May 2027 |
+| Hypercare | 10 → 14 May 2027 |
 
-### M0 — Baseline (livré le 2 décembre 2026)
-Commit `cdbf0a49`, 14 endpoints, 8 tables, 14 tests verts, CI backend + frontend.
+### M0 — Baseline (delivered 2 December 2026)
+Commit `cdbf0a49`, 14 endpoints, 8 tables, 14 green tests, backend + frontend CI.
 
-### M1 — Fondations industrielles (S1)
-- Objectifs : PostgreSQL/PostGIS + Alembic, CI durcie, conformité alignée sur l'ADR-001.
-- Livrables : `backend/alembic/`, `backend/app/database.py`, `backend/app/config.py`, `docker-compose.yml`, `.github/workflows/ci.yml`, `.github/workflows/ci-postgis.yml`, `backend/app/services/validation.py`, `backend/app/seed/run_seed.py`.
-- Dépendances : aucune.
-- Estimation : 4 j-agent.
-- DoD : `alembic upgrade head` sur base vide = schéma complet ; tests verts sur SQLite et PostGIS ; ruff + mypy + eslint dans la CI ; `"paypal-*"` retiré ; G6, G8 (chronologie), G10, G11 corrigés.
+### M1 — Industrial foundations (S1)
+- Goals: PostgreSQL/PostGIS + Alembic, hardened CI, ADR-001-aligned compliance.
+- Deliverables: `backend/alembic/`, `backend/app/database.py`, `backend/app/config.py`, `docker-compose.yml`, `.github/workflows/ci.yml`, `.github/workflows/ci-postgis.yml`, `backend/app/services/validation.py`, `backend/app/seed/run_seed.py`.
+- Dependencies: none.
+- Estimate: 4 agent-days.
+- DoD: `alembic upgrade head` on empty DB = full schema; green tests on SQLite and PostGIS; ruff + mypy + eslint in CI; `"paypal-*"` removed; G6, G8 (timeline), G10, G11 fixed.
 
-### M2 — Identité, rôles & conformité (S2–S3)
-- Objectifs : comptes, RBAC, flotte, titres, assurances, contraintes Mode A/B en base, publication d'offre.
-- Livrables : `backend/app/auth/`, `backend/app/api/deps.py`, `backend/app/models/{user,vessel,credential,insurance,document,audit}.py`, `backend/app/api/routes/{me,vessels,compliance}.py`, `POST /api/offers`.
-- Dépendances : M1.
-- Estimation : 9 j-agent.
-- DoD : aucune route d'écriture sans JWT ; une offre Mode A non conforme est refusée par PostgreSQL (test d'intégration) ; `legal_mode` immuable après publication ; audit log append-only testé.
+### M2 — Identity, roles & compliance (S2–S3)
+- Goals: accounts, RBAC, fleet, credentials, insurance, Mode A/B DB constraints, offer publish.
+- Deliverables: `backend/app/auth/`, `backend/app/api/deps.py`, `backend/app/models/{user,vessel,credential,insurance,document,audit}.py`, `backend/app/api/routes/{me,vessels,compliance}.py`, `POST /api/offers`.
+- Dependencies: M1.
+- Estimate: 9 agent-days.
+- DoD: no write route without JWT; non-compliant Mode A offer rejected by PostgreSQL (integration test); `legal_mode` immutable after publish; append-only audit log tested.
 
-### M3 — Référentiel géospatial Blue Intelligence & carte (S3–S5, en parallèle de M2)
-- Objectifs : 31 780 marinas, 4 195 AMP, 285 ZEE dans PostGIS, recherche par viewport.
-- Livrables : `backend/app/ingest/blue_intelligence/`, `backend/app/models/geo.py`, `backend/app/api/routes/geo.py`, `frontend/src/map/`, `frontend/src/MapView.tsx`.
-- Dépendances : M1 (PostGIS).
-- Estimation : 8 j-agent.
-- DoD : comptes exacts contrôlés par le pipeline ; p95 bbox < 150 ms sur 31 780 points ; carte jamais vide sur une zone sans offre ; `catalog/stats` lit la base.
+### M3 — Blue Intelligence geospatial reference & map (S3–S5, parallel with M2)
+- Goals: **31,780 marinas**, **4,195 MPAs**, **285 EEZs** in PostGIS, viewport search.
+- Deliverables: `backend/app/ingest/blue_intelligence/`, `backend/app/models/geo.py`, `backend/app/api/routes/geo.py`, `frontend/src/map/`, `frontend/src/MapView.tsx`.
+- Dependencies: M1 (PostGIS).
+- Estimate: 8 agent-days.
+- DoD: exact counts enforced by pipeline; p95 bbox < 150 ms on 31,780 points; map never empty in zone without offers; `catalog/stats` reads DB.
 
-### M4 — Moteur financier & séquestre PSP (S5–S8)
-- Objectifs : ledger en partie double, Stripe Connect sandbox, webhooks, machine à états v2, réconciliation, facturation Mode B, régularisation Mode A.
-- Livrables : `backend/app/services/{ledger,escrow,reconciliation}.py`, `backend/app/services/psp/{base,stripe_adapter,paypal_adapter}.py`, `backend/app/api/routes/webhooks.py`, `backend/app/workers/`, `backend/app/models/{ledger,payment,invoice}.py`.
-- Dépendances : M2 (comptes connectés, KYC).
-- Estimation : 14 j-agent.
-- DoD : tests de propriété (Hypothesis) verts ; aucun double débit sous rejeu de webhooks ; réconciliation sandbox à 0 écart sur 7 jours ; void automatique testé ; factures uniquement en Mode B.
+### M4 — Financial engine & PSP escrow (S5–S8)
+- Goals: double-entry ledger, Stripe Connect sandbox, webhooks, state machine v2, reconciliation, Mode B invoicing, Mode A regularization.
+- Deliverables: `backend/app/services/{ledger,escrow,reconciliation}.py`, `backend/app/services/psp/{base,stripe_adapter,paypal_adapter}.py`, `backend/app/api/routes/webhooks.py`, `backend/app/workers/`, `backend/app/models/{ledger,payment,invoice}.py`.
+- Dependencies: M2 (connected accounts, KYC).
+- Estimate: 14 agent-days.
+- DoD: Hypothesis property tests green; no double debit under webhook replay; 7-day sandbox reconciliation at 0 variance; auto void tested; invoices Mode B only.
 
-### M5 — NAVIGUIDE, vitrine Berry-Mappemonde & parcours de réservation (S7–S9)
-- Objectifs : routes réelles, vitrine cohérente, checkout complet Mode A et Mode B.
-- Livrables : `backend/app/services/naviguide_client.py`, migration `voyage_legs.route`, `frontend/src/pages/{Checkout,Booking,Ledger}.tsx`, `frontend/e2e/` (Playwright).
-- Dépendances : M3, M4.
-- Estimation : 9 j-agent.
-- DoD : somme des legs = 38 747 mn ; départ le 15 mai 2027 ; `berths_total` = 6 ; parcours E2E « réserver un leg Mode A » et « réserver une cabine Mode B » verts en CI.
+### M5 — NAVIGUIDE, Berry-Mappemonde showcase & booking flow (S7–S9)
+- Goals: real routes, coherent showcase, full Mode A and Mode B checkout.
+- Deliverables: `backend/app/services/naviguide_client.py`, migration `voyage_legs.route`, `frontend/src/pages/{Checkout,Booking,Ledger}.tsx`, `frontend/e2e/` (Playwright).
+- Dependencies: M3, M4.
+- Estimate: 9 agent-days.
+- DoD: sum of legs = **38,747 nm**; departure **15 May 2027**; `berths_total` = **6**; E2E “book Mode A leg” and “book Mode B cabin” green in CI.
 
-### M6 — Pré-production, sécurité & lancement (S9–S10 + hypercare)
-- Objectifs : staging + prod, observabilité, sécurité, charge, runbooks.
-- Livrables : `render.yaml` (ou équivalent), `backend/app/observability.py`, `.github/workflows/deploy.yml`, `docs/runbooks/`.
-- Dépendances : M4, M5.
-- Estimation : 7 j-agent.
-- DoD : gel fonctionnel le 30 avril 2027 ; ZAP baseline sans alerte haute ; test de charge validé ; restauration de sauvegarde testée ; prod ouverte avant le 15 mai 2027.
+### M6 — Pre-production, security & launch (S9–S10 + hypercare)
+- Goals: staging + prod, observability, security, load, runbooks.
+- Deliverables: `render.yaml` (or equivalent), `backend/app/observability.py`, `.github/workflows/deploy.yml`, `docs/runbooks/`.
+- Dependencies: M4, M5.
+- Estimate: 7 agent-days.
+- DoD: feature freeze 30 April 2027; ZAP baseline no high alerts; load test passed; backup restore tested; prod open before **15 May 2027**.
 
 ---
 
-## 8. Backlog des prochaines PRs (agents cloud Cursor)
+## 8. Next PR backlog (Cursor cloud agents)
 
-Contraintes : 3 agents cloud simultanés au maximum, une PR = un sujet, CI verte obligatoire avant fusion, fichiers « possédés » par une seule PR par vague. Les numéros sont indicatifs (GitHub attribue le numéro à l'ouverture).
+Constraints: max 3 concurrent cloud agents, one PR = one topic, green CI before merge, files “owned” by a single PR per wave. Numbers are indicative (GitHub assigns on open).
 
-| PR | Vague | Titre | Périmètre | Dépend de | Estim. |
+| PR | Wave | Title | Scope | Depends on | Est. |
 | --- | --- | --- | --- | --- | --- |
-| #2 | 1 | `chore(ci)` hygiène CI | `ci.yml` : retrait `"paypal-*"`, ruff, mypy, eslint, `pytest-cov`, `concurrency` ; `backend/pyproject.toml`, `requirements-dev.txt`, `frontend/eslint.config.js` | — | 0,5 j |
-| #3 | 1 | `feat(db)` PostgreSQL/PostGIS + Alembic + montants en centimes | `backend/alembic/`, `database.py`, `config.py` (CORS, env), modèles en `BIGINT` minor units, `docker-compose.yml`, `.github/workflows/ci-postgis.yml` | — | 1,5 j |
-| #4 | 1 | `fix(domain)` conformité ADR-001 + seed cohérent + tests de propriété | `services/validation.py` (G6), `services/pricing.py` (entiers), `schemas/common.py`, `seed/run_seed.py` (G8 chronologie, G10), tests Hypothesis | — | 1,5 j |
-| #5 | 2 | `feat(auth)` OIDC + utilisateurs + RBAC | `app/auth/`, `api/deps.py`, `models/user.py`, migration | #3 | 2 j |
-| #6 | 2 | `feat(compliance)` flotte, titres, assurances, documents S3 | `models/{vessel,credential,insurance,document}.py`, `routes/compliance.py` | #5 | 2,5 j |
-| #7 | 2 | `feat(offers)` contraintes CHECK Mode A/B + `POST /api/offers` + audit log | migration, `routes/offers.py`, `models/audit.py` | #3, #4 | 2 j |
-| #8 | 3 | `feat(geo)` ingestion Blue Intelligence → PostGIS | `app/ingest/blue_intelligence/`, `models/geo.py` | #3 | 2,5 j |
-| #9 | 3 | `feat(geo)` API viewport + clustering + MVT | `routes/geo.py`, `routes/ports.py` | #8 | 2 j |
-| #10 | 3 | `feat(map)` carte viewport + couches AMP/ZEE | `frontend/src/map/`, `MapView.tsx`, `api.ts` | #9 | 2 j |
-| #11 | 4 | `feat(finance)` ledger en partie double + idempotence | `services/ledger.py`, `models/ledger.py`, middleware | #3 | 2,5 j |
-| #12 | 4 | `feat(workers)` Redis + Arq + outbox | `app/workers/`, `docker-compose.yml` | #3 | 1,5 j |
-| #13 | 4 | `feat(psp)` adaptateur Stripe Connect (manual capture, J-7) | `services/psp/` | #5, #11 | 3 j |
-| #14 | 5 | `feat(psp)` webhooks signés + `psp_events` | `routes/webhooks.py` | #12, #13 | 1,5 j |
-| #15 | 5 | `feat(escrow)` machine à états v2 + void auto + réconciliation | `services/escrow.py`, `services/reconciliation.py` | #11–#14 | 3 j |
-| #16 | 5 | `feat(billing)` factures Mode B + TVA + ledger Mode A justifié | `models/invoice.py`, `services/cost_share.py` | #7, #11 | 2,5 j |
-| #17 | 6 | `feat(naviguide)` client + routes LineString + vitrine 38 747 mn | `services/naviguide_client.py`, seed | #8 | 2,5 j |
-| #18 | 6 | `feat(checkout)` parcours de réservation + Playwright | `frontend/src/pages/`, `frontend/e2e/` | #10, #15 | 3 j |
-| #19 | 6 | `feat(obs)` OpenTelemetry + Sentry + logs JSON | `app/observability.py`, front | #2 | 1,5 j |
-| #20 | 7 | `chore(deploy)` staging + prod + migrations zéro downtime | `render.yaml`, `deploy.yml` | #3, #19 | 2 j |
-| #21 | 7 | `chore(security)` ZAP, gitleaks, rate limiting, en-têtes | CI, middleware | #20 | 1,5 j |
+| #2 | 1 | `chore(ci)` CI hygiene | `ci.yml`: remove `"paypal-*"`, ruff, mypy, eslint, `pytest-cov`, `concurrency`; `backend/pyproject.toml`, `requirements-dev.txt`, `frontend/eslint.config.js` | — | 0.5 d |
+| #3 | 1 | `feat(db)` PostgreSQL/PostGIS + Alembic + cent amounts | `backend/alembic/`, `database.py`, `config.py` (CORS, env), models as `BIGINT` minor units, `docker-compose.yml`, `.github/workflows/ci-postgis.yml` | — | 1.5 d |
+| #4 | 1 | `fix(domain)` ADR-001 compliance + coherent seed + property tests | `services/validation.py` (G6), `services/pricing.py` (integers), `schemas/common.py`, `seed/run_seed.py` (G8 timeline, G10), Hypothesis tests | — | 1.5 d |
+| #5 | 2 | `feat(auth)` OIDC + users + RBAC | `app/auth/`, `api/deps.py`, `models/user.py`, migration | #3 | 2 d |
+| #6 | 2 | `feat(compliance)` fleet, credentials, insurance, S3 documents | `models/{vessel,credential,insurance,document}.py`, `routes/compliance.py` | #5 | 2.5 d |
+| #7 | 2 | `feat(offers)` Mode A/B CHECK constraints + `POST /api/offers` + audit log | migration, `routes/offers.py`, `models/audit.py` | #3, #4 | 2 d |
+| #8 | 3 | `feat(geo)` Blue Intelligence ingest → PostGIS | `app/ingest/blue_intelligence/`, `models/geo.py` | #3 | 2.5 d |
+| #9 | 3 | `feat(geo)` viewport API + clustering + MVT | `routes/geo.py`, `routes/ports.py` | #8 | 2 d |
+| #10 | 3 | `feat(map)` viewport map + MPA/EEZ layers | `frontend/src/map/`, `MapView.tsx`, `api.ts` | #9 | 2 d |
+| #11 | 4 | `feat(finance)` double-entry ledger + idempotency | `services/ledger.py`, `models/ledger.py`, middleware | #3 | 2.5 d |
+| #12 | 4 | `feat(workers)` Redis + Arq + outbox | `app/workers/`, `docker-compose.yml` | #3 | 1.5 d |
+| #13 | 4 | `feat(psp)` Stripe Connect adapter (manual capture, D−7) | `services/psp/` | #5, #11 | 3 d |
+| #14 | 5 | `feat(psp)` signed webhooks + `psp_events` | `routes/webhooks.py` | #12, #13 | 1.5 d |
+| #15 | 5 | `feat(escrow)` state machine v2 + auto void + reconciliation | `services/escrow.py`, `services/reconciliation.py` | #11–#14 | 3 d |
+| #16 | 5 | `feat(billing)` Mode B invoices + VAT + justified Mode A ledger | `models/invoice.py`, `services/cost_share.py` | #7, #11 | 2.5 d |
+| #17 | 6 | `feat(naviguide)` client + LineString routes + **38,747 nm** showcase | `services/naviguide_client.py`, seed | #8 | 2.5 d |
+| #18 | 6 | `feat(checkout)` booking flow + Playwright | `frontend/src/pages/`, `frontend/e2e/` | #10, #15 | 3 d |
+| #19 | 6 | `feat(obs)` OpenTelemetry + Sentry + JSON logs | `app/observability.py`, front | #2 | 1.5 d |
+| #20 | 7 | `chore(deploy)` staging + prod + zero-downtime migrations | `render.yaml`, `deploy.yml` | #3, #19 | 2 d |
+| #21 | 7 | `chore(security)` ZAP, gitleaks, rate limiting, headers | CI, middleware | #20 | 1.5 d |
 
-Ordre de fusion de la vague 1 : #2 → #4 → #3 (rebase de #3 sur `main` si conflit sur les modèles).
+Wave 1 merge order: #2 → #4 → #3 (rebase #3 on `main` if model conflict).
 
 ---
 
-## 9. Qualité, sécurité, tests & CI/CD
+## 9. Quality, security, testing & CI/CD
 
-### 9.1 Pyramide de tests
+### 9.1 Test pyramid
 
-| Niveau | Outils | Cible |
+| Level | Tools | Target |
 | --- | --- | --- |
-| Unitaires | pytest | ≥ 90 % de couverture sur `services/` |
-| Propriété | Hypothesis (`RuleBasedStateMachine`) | prix : `total = base + psp + 0,01 €`, arrondis ; ledger équilibré ; aucune transition illégale |
-| Intégration | pytest + testcontainers PostGIS | contraintes CHECK Mode A/B, requêtes bbox, migrations up/down |
-| Contrat | Schemathesis sur l'OpenAPI FastAPI ; types front générés (`openapi-typescript`) | 0 dérive entre `api.ts` et l'API |
-| E2E | Playwright | parcours Mode A, Mode B, vitrine Berry-Mappemonde |
-| Charge | k6 | bbox p95 < 150 ms, checkout p95 < 400 ms |
+| Unit | pytest | ≥ 90% coverage on `services/` |
+| Property | Hypothesis (`RuleBasedStateMachine`) | price: `total = base + psp + €0.01`, rounding; balanced ledger; no illegal transitions |
+| Integration | pytest + testcontainers PostGIS | Mode A/B CHECK constraints, bbox queries, up/down migrations |
+| Contract | Schemathesis on FastAPI OpenAPI; generated front types (`openapi-typescript`) | 0 drift between `api.ts` and API |
+| E2E | Playwright | Mode A, Mode B, Berry-Mappemonde showcase flows |
+| Load | k6 | bbox p95 < 150 ms, checkout p95 < 400 ms |
 
-### 9.2 Sécurité applicative
+### 9.2 Application security
 
-- RBAC : `guest`, `crew`, `captain`, `owner`, `ops_compliance`, `finance`, `admin` ; contrôles par dépendance FastAPI et par ressource.
-- Audit log immuable : `audit_log` append-only (`REVOKE UPDATE, DELETE`), chaînage SHA-256, export périodique.
-- PII : chiffrement applicatif (enveloppe KMS) des pièces et coordonnées, documents S3 chiffrés à URL signée, rétention RGPD.
-- Secrets : variables d'environnement du fournisseur d'hébergement, gitleaks en CI, rotation des clés PSP.
-- Anti-fraude Mode A : plafond recalculé à partir des justificatifs, blocage si quote-part du chef de bord absente, détection de récurrence suspecte (même capitaine, fréquence, montants au plafond), revue manuelle.
-- Webhooks : signature obligatoire, tolérance d'horodatage, rejeu idempotent.
+- RBAC: `guest`, `crew`, `captain`, `owner`, `ops_compliance`, `finance`, `admin`; FastAPI dependency and per-resource checks.
+- Immutable audit log: append-only `audit_log` (`REVOKE UPDATE, DELETE`), SHA-256 chain, periodic export.
+- PII: app-level encryption (KMS envelope) for documents and contact data, S3 encrypted objects with signed URLs, GDPR retention.
+- Secrets: hosting provider env vars, gitleaks in CI, PSP key rotation.
+- Mode A anti-fraud: cap recalculated from receipts, block if skipper share missing, suspicious recurrence detection (same captain, frequency, cap amounts), manual review.
+- Webhooks: mandatory signature, timestamp tolerance, idempotent replay.
 
-### 9.3 Pipeline CI/CD
+### 9.3 CI/CD pipeline
 
-1. PR : lint (ruff, eslint), types (mypy, `tsc`), tests unitaires, tests PostGIS, contrat OpenAPI, build front.
-2. `main` : mêmes jobs + E2E Playwright + image Docker.
-3. Staging : déploiement automatique, `alembic upgrade head` en pré-déploiement, smoke tests.
-4. Prod : promotion manuelle, migrations expand/contract (`lock_timeout`, `CREATE INDEX CONCURRENTLY`), rollback applicatif.
-5. Observabilité : OpenTelemetry (traces FastAPI, SQLAlchemy, Arq), Sentry front + back, logs JSON avec `request_id`, alertes webhooks en échec et écarts de réconciliation.
+1. PR: lint (ruff, eslint), types (mypy, `tsc`), unit tests, PostGIS tests, OpenAPI contract, front build.
+2. `main`: same jobs + Playwright E2E + Docker image.
+3. Staging: auto deploy, pre-deploy `alembic upgrade head`, smoke tests.
+4. Prod: manual promotion, expand/contract migrations (`lock_timeout`, `CREATE INDEX CONCURRENTLY`), app rollback.
+5. Observability: OpenTelemetry (FastAPI, SQLAlchemy, Arq traces), Sentry front + back, JSON logs with `request_id`, alerts on webhook failures and reconciliation gaps.
 
-Diff CI immédiat (PR #2) :
+Immediate CI diff (PR #2):
 
 ```yaml
 on:
@@ -391,28 +391,28 @@ concurrency:
 
 ---
 
-## 10. Registre des risques
+## 10. Risk register
 
-| # | Risque | Prob. | Impact | Mitigation |
+| # | Risk | Prob. | Impact | Mitigation |
 | --- | --- | --- | --- | --- |
-| R1 | Requalification du Mode A en transport rémunéré | Moyenne | Critique | Contraintes en base, ledger justifié, anti-fraude, avis juridique avant ouverture |
-| R2 | Autorisation carte expirée avant un leg lointain | Élevée | Élevé | SetupIntent + autorisation J-7 off-session, gestion SCA |
-| R3 | Statut de détention de fonds (intermédiation en paiement) | Moyenne | Critique | Fonds uniquement chez un PSP agréé, validation juridique du montage Connect |
-| R4 | Licence des données ZEE pour usage commercial | Moyenne | Élevé | Revue de `LICENSE_EEZ_v12.txt`, attribution, alternative si restriction |
-| R5 | Performance carte (31 780 points + polygones) | Moyenne | Moyen | GiST, clustering, MVT, cache, budgets p95 |
-| R6 | Incohérence de la vitrine (legs seed ≠ 38 747 mn) | Certaine | Moyen | Route NAVIGUIDE + test d'invariant (PR #17) |
-| R7 | Titres Mode B falsifiés ou expirés | Moyenne | Élevé | Revue manuelle, expiration surveillée, blocage du checkout |
-| R8 | TVA, DAC7, facturation | Moyenne | Élevé | Conseil fiscal, export DAC7, factures Mode B uniquement |
-| R9 | Conflits de fusion avec 3 agents en parallèle | Élevée | Moyen | Vagues, propriété des fichiers, PR atomiques |
-| R10 | Glissement avant le 15 mai 2027 | Moyenne | Élevé | Gel le 30 avril 2027, priorité vitrine + Mode A |
-| R11 | Fuite de PII (pièces, brevets) | Faible | Critique | Chiffrement, URL signées, accès RBAC, audit |
-| R12 | Dépendance à NAVIGUIDE | Moyenne | Moyen | Cache, mode dégradé, contrat d'API versionné |
+| R1 | Mode A reclassified as paid transport | Medium | Critical | DB constraints, justified ledger, anti-fraud, legal review before opening |
+| R2 | Card authorization expires before distant leg | High | High | SetupIntent + D−7 off-session auth, SCA handling |
+| R3 | Fund custody status (payment intermediation) | Medium | Critical | Funds only at licensed PSP, legal validation of Connect setup |
+| R4 | EEZ data license for commercial use | Medium | High | Review `LICENSE_EEZ_v12.txt`, attribution, alternative if restricted |
+| R5 | Map performance (31,780 points + polygons) | Medium | Medium | GiST, clustering, MVT, cache, p95 budgets |
+| R6 | Showcase inconsistency (seed legs ≠ **38,747 nm**) | Certain | Medium | NAVIGUIDE route + invariant test (PR #17) |
+| R7 | Forged or expired Mode B credentials | Medium | High | Manual review, monitored expiry, checkout block |
+| R8 | VAT, DAC7, invoicing | Medium | High | Tax counsel, DAC7 export, Mode B invoices only |
+| R9 | Merge conflicts with 3 parallel agents | High | Medium | Waves, file ownership, atomic PRs |
+| R10 | Slip before **15 May 2027** | Medium | High | Freeze 30 April 2027, priority showcase + Mode A |
+| R11 | PII leak (documents, certificates) | Low | Critical | Encryption, signed URLs, RBAC access, audit |
+| R12 | NAVIGUIDE dependency | Medium | Medium | Cache, degraded mode, versioned API contract |
 
 ---
 
-## 11. Sources inspectées
+## 11. Inspected sources
 
 - https://github.com/Berry-Mappemonde/NaviBoat/tree/cdbf0a49de737fd0650b141a0cdd7c44be074d09
 - `README.md`, `docs/adr-001-arbitrages-mvp.md`, `docs/cahier-des-charges-mvp.md`, `.github/workflows/ci.yml`
 - `backend/app/**`, `backend/tests/**`, `backend/requirements.txt`, `frontend/package.json`, `frontend/src/**`
-- Dépôts sources de données : `Berry-Mappemonde/Blue-Intelligence-Map`, `Berry-Mappemonde/NAVIGUIDE`, `Berry-Mappemonde/BI-Escales-PayPal`
+- Data source repos: `Berry-Mappemonde/Blue-Intelligence-Map`, `Berry-Mappemonde/NAVIGUIDE`, `Berry-Mappemonde/BI-Escales-PayPal`
