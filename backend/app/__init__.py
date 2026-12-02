@@ -1,0 +1,1 @@
+"""NaviBoat backend application."""

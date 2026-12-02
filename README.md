@@ -39,3 +39,38 @@ Restent à préciser en cours de Phase 1 (hors de ces quatre arbitrages) : le pa
 ## Licence et méthode
 
 Les documents de ce dépôt s’appuient uniquement sur des sources publiques (centres d’aide, CGU, communiqués, sites institutionnels). Ils ne reproduisent ni code propriétaire, ni bases d’annonces, ni API privées.
+
+## MVP — exécution locale
+
+Prérequis : **Python 3.11+**, **Node.js 20+**.
+
+### Backend (FastAPI + SQLite dev)
+
+```bash
+cd backend
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Au démarrage, la base SQLite est créée et peuplée (voyage vitrine Berry-Mappemonde, offres types Mode A / Mode B, ports échantillon compatibles schéma Blue Intelligence). API : `http://127.0.0.1:8000/api/health`.
+
+Variables optionnelles : `NAVIBOAT_DATABASE_URL` (PostgreSQL en prod / PostGIS), `NAVIBOAT_PSP_FEE_PERCENT`, `NAVIBOAT_PSP_FEE_FIXED_EUR`.
+
+### Frontend (React + Vite + Leaflet)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Interface : `http://127.0.0.1:5173` (proxy `/api` → backend). Aucune clé API carte : tuiles OpenStreetMap.
+
+### Tests et build
+
+```bash
+cd backend && python -m pytest -q
+cd frontend && npm run typecheck && npm run build
+```
+
+La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les mêmes vérifications sur chaque push et pull request.

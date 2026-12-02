@@ -1,0 +1,102 @@
+from pydantic import BaseModel, ConfigDict
+
+from app.models.enums import LegalMode, OfferType
+
+
+class PriceBreakdownOut(BaseModel):
+    base_amount_eur: float
+    psp_fee_eur: float
+    naviboat_fee_eur: float
+    total_eur: float
+    currency: str
+    label_naviboat_fee: str | None = None
+
+
+class PortOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    country_code: str
+    latitude: float
+    longitude: float
+    region: str | None = None
+    is_marina: bool = True
+
+
+class OfferOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    offer_type: OfferType
+    legal_mode: LegalMode
+    title: str
+    description: str | None
+    origin_port_id: str | None
+    dest_port_id: str | None
+    voyage_id: str | None
+    voyage_leg_id: str | None
+    base_amount_eur: float
+    currency: str
+    daily_cost_cap_per_person_eur: float | None
+    nuc_flag: bool | None
+    skipper_credential: str | None
+    passenger_liability_insurance_ref: str | None
+    deposit_amount_eur: float | None
+    is_active: bool
+
+
+class VoyageLegOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    voyage_id: str
+    leg_index: int
+    origin_port_id: str
+    dest_port_id: str
+    distance_nm: float | None
+    berths_total: int
+    berths_left: int
+    offer_id: str | None = None
+
+
+class VoyageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    showcase_flag: bool
+    total_distance_nm: float | None
+    departure_date: str | None
+    crew_size: int | None
+    planned_route_note: str | None
+    legs: list[VoyageLegOut] = []
+
+
+class BookingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    offer_id: str
+    guest_name: str
+    status: str
+
+
+class EscrowOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    booking_id: str
+    status: str
+    capture_trigger: str
+    authorized_amount_eur: float
+    captured_at: str | None = None
+    released_at: str | None = None
+
+
+class CatalogStatsOut(BaseModel):
+    marinas_reference_count: int = 31780
+    mpa_reference_count: int = 4195
+    eez_reference_count: int = 285
+    ports_seeded: int
+    offers_count: int
