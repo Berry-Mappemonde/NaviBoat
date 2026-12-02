@@ -38,3 +38,13 @@ class CaptureTrigger(str, enum.Enum):
     leg_departure = "leg_departure"
     leg_arrival = "leg_arrival"
     checkin = "checkin"
+
+
+class UserRole(str, enum.Enum):
+    guest = "guest"
+    crew = "crew"
+    captain = "captain"
+    owner = "owner"
+    ops_compliance = "ops_compliance"
+    finance = "finance"
+    admin = "admin"
