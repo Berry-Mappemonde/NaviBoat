@@ -24,6 +24,26 @@ def test_mode_b_skippered_requires_credentials(db_session):
     assert_offer_valid(offer)
 
 
+def test_commercial_voyage_leg_requires_all_mode_b_proofs(db_session):
+    offer = db_session.query(Offer).filter(Offer.id == "offer-leg-atlantic-modeb").one()
+    assert_offer_valid(offer)
+
+    missing_nuc = Offer(
+        id="leg-bad-nuc",
+        offer_type=OfferType.voyage_leg,
+        legal_mode=LegalMode.commercial_charter,
+        title="bad",
+        base_amount_eur=10,
+        voyage_id="voyage-atlantic-hop",
+        origin_port_id="port-las-palmas",
+        dest_port_id="port-santa-cruz",
+        passenger_liability_insurance_ref="RC-X",
+        skipper_credential="Capitaine 200",
+    )
+    errors = validate_offer_compliance(missing_nuc)
+    assert any("NUC" in e for e in errors)
+
+
 def test_bareboat_must_be_commercial(db_session):
     bad = Offer(
         id="y",

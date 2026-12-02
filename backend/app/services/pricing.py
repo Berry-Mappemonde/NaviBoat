@@ -20,7 +20,7 @@ class PriceBreakdown:
             "naviboat_fee_eur": float(self.naviboat_fee_eur),
             "total_eur": float(self.total_eur),
             "currency": self.currency,
-            "label_naviboat_fee": "NaviBoat platform fee (cost + €0.01)",
+            "label_naviboat_fee": "Frais NaviBoat (prix coûtant + 0,01 €)",
         }
 
 
@@ -54,14 +54,17 @@ def compute_price_breakdown(db: Session, base_amount_eur: float) -> PriceBreakdo
     if tariff.psp_fee_passthrough:
         rate = Decimal(str(tariff.psp_fee_percent))
         fixed = Decimal(str(tariff.psp_fee_fixed))
-        psp = _quantize(base * rate + fixed)
+        psp_raw = base * rate + fixed
     else:
-        psp = Decimal("0")
-    total = _quantize(base + psp + navi_fee)
+        psp_raw = Decimal("0")
+    base_q = _quantize(base)
+    psp_q = _quantize(psp_raw)
+    navi_q = _quantize(navi_fee)
+    total = _quantize(base_q + psp_q + navi_q)
     return PriceBreakdown(
-        base_amount_eur=_quantize(base),
-        psp_fee_eur=psp,
-        naviboat_fee_eur=_quantize(navi_fee),
+        base_amount_eur=base_q,
+        psp_fee_eur=psp_q,
+        naviboat_fee_eur=navi_q,
         total_eur=total,
         currency=tariff.naviboat_fee_currency or "EUR",
     )

@@ -39,11 +39,17 @@ def validate_offer_compliance(offer: Offer) -> list[str]:
 
     if offer.legal_mode == LegalMode.commercial_charter:
         if offer.offer_type == OfferType.voyage_leg:
-            if offer.nuc_flag is not True and not offer.passenger_liability_insurance_ref:
+            if offer.nuc_flag is not True:
+                errors.append("Commercial voyage_leg requires commercial vessel (NUC flag).")
+            if not offer.passenger_liability_insurance_ref:
                 errors.append(
-                    "Commercial voyage_leg requires NUC and/or passenger liability insurance."
+                    "Commercial voyage_leg requires passenger liability insurance reference."
                 )
-        if offer.offer_type in COMMERCIAL_TYPES:
+            if not offer.skipper_credential:
+                errors.append(
+                    "Commercial voyage_leg requires verified skipper credential (Capitaine 200 / BACPN)."
+                )
+        elif offer.offer_type in COMMERCIAL_TYPES:
             if offer.nuc_flag is not True:
                 errors.append("Mode B commercial offers require NUC flag on vessel.")
             if not offer.passenger_liability_insurance_ref:
