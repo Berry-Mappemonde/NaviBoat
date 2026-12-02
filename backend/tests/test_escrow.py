@@ -33,6 +33,6 @@ def test_escrow_invalid_transition(db_session):
     )
     try:
         release_after_payout_window(db_session, escrow.id)
-        assert False, "expected error"
+        raise AssertionError("expected error")
     except EscrowTransitionError:
         pass

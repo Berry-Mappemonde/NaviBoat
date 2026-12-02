@@ -1,9 +1,8 @@
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
-
-from sqlalchemy.orm import Session
+from decimal import ROUND_HALF_UP, Decimal
 
 from app.models.tariff import TariffConfig
+from sqlalchemy.orm import Session
 
 
 @dataclass
@@ -53,7 +52,9 @@ def compute_price_breakdown(db: Session, base_amount_eur: float) -> PriceBreakdo
     base = Decimal(str(base_amount_eur))
     navi_fee = Decimal(str(tariff.naviboat_fee_amount))
     if tariff.psp_fee_passthrough:
-        psp = _quantize(base * Decimal(str(tariff.psp_fee_percent)) + Decimal(str(tariff.psp_fee_fixed)))
+        rate = Decimal(str(tariff.psp_fee_percent))
+        fixed = Decimal(str(tariff.psp_fee_fixed))
+        psp = _quantize(base * rate + fixed)
     else:
         psp = Decimal("0")
     total = _quantize(base + psp + navi_fee)
@@ -62,5 +63,5 @@ def compute_price_breakdown(db: Session, base_amount_eur: float) -> PriceBreakdo
         psp_fee_eur=psp,
         naviboat_fee_eur=_quantize(navi_fee),
         total_eur=total,
-        currency=tariff.naviboat_fee_currency,
+        currency=tariff.naviboat_fee_currency or "EUR",
     )
