@@ -7,6 +7,7 @@ __pycache__/
 .venv/
 venv/
 *.db
+_alembic_scratch.db
 .env
 node_modules/
 frontend/dist/

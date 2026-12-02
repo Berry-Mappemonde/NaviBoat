@@ -4,6 +4,7 @@ import pytest
 from app.models.enums import LegalMode, OfferType
 from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
+from app.money import eur_to_cents
 from app.services.escrow import BerthCapacityError, create_booking_with_escrow
 from app.services.pricing import _quantize, compute_price_breakdown
 from app.services.validation import validate_offer_compliance
@@ -36,7 +37,7 @@ def test_commercial_voyage_leg_rejects_partial_credentials():
         offer_type=OfferType.voyage_leg,
         legal_mode=LegalMode.commercial_charter,
         title="Partial",
-        base_amount_eur=100,
+        base_amount_cents=eur_to_cents(100),
         voyage_id="voyage-atlantic-hop",
         origin_port_id="port-las-palmas",
         dest_port_id="port-santa-cruz",
@@ -51,7 +52,7 @@ def test_commercial_voyage_leg_rejects_partial_credentials():
         offer_type=OfferType.voyage_leg,
         legal_mode=LegalMode.commercial_charter,
         title="Insurance only",
-        base_amount_eur=100,
+        base_amount_cents=eur_to_cents(100),
         voyage_id="voyage-atlantic-hop",
         origin_port_id="port-las-palmas",
         dest_port_id="port-santa-cruz",
@@ -69,11 +70,11 @@ def test_mode_a_voyage_leg_requires_cost_sharing_fields():
         offer_type=OfferType.voyage_leg,
         legal_mode=LegalMode.co_navigation,
         title="Mode A",
-        base_amount_eur=50,
+        base_amount_cents=eur_to_cents(50),
         voyage_id="voyage-med-hop",
         origin_port_id="port-lorient",
         dest_port_id="port-cadiz",
-        daily_cost_cap_per_person_eur=40.0,
+        daily_cost_cap_per_person_cents=eur_to_cents(40.0),
         zero_profit_acknowledged=True,
         skipper_equal_share=True,
     )

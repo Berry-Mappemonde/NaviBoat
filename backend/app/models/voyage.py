@@ -4,6 +4,7 @@ from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, Stri
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.time_utils import utc_now
 
 
 class Voyage(Base):
@@ -16,7 +17,7 @@ class Voyage(Base):
     departure_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     crew_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     planned_route_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     legs: Mapped[list["VoyageLeg"]] = relationship(
         back_populates="voyage", order_by="VoyageLeg.leg_index"

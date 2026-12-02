@@ -9,6 +9,7 @@ from app.models.offer import CostShareLedger, Offer
 from app.models.port import Port
 from app.models.tariff import TariffConfig
 from app.models.voyage import Voyage, VoyageLeg
+from app.money import eur_to_cents
 
 BERRY_TOTAL_NM = 38747
 BERRY_DEPARTURE = date(2027, 5, 15)
@@ -95,11 +96,11 @@ def _seed_tariff(db: Session) -> None:
         return
     db.add(
         TariffConfig(
-            naviboat_fee_amount=0.01,
+            naviboat_fee_cents=1,
             naviboat_fee_currency="EUR",
             psp_fee_passthrough=True,
             psp_fee_percent=0.029,
-            psp_fee_fixed=0.25,
+            psp_fee_fixed_cents=25,
         )
     )
     db.commit()
@@ -153,8 +154,8 @@ def _seed_berry_voyage(db: Session) -> None:
             dest_port_id=dest,
             voyage_id=voyage.id,
             voyage_leg_id=leg_id,
-            base_amount_eur=round(35.0 * (dist / 100), 2),
-            daily_cost_cap_per_person_eur=42.0,
+            base_amount_cents=eur_to_cents(round(35.0 * (dist / 100), 2)),
+            daily_cost_cap_per_person_cents=eur_to_cents(42.0),
             zero_profit_acknowledged=True,
             skipper_equal_share=True,
         )
@@ -162,7 +163,7 @@ def _seed_berry_voyage(db: Session) -> None:
         db.add(
             CostShareLedger(
                 offer_id=offer.id,
-                daily_cap_per_person_eur=42.0,
+                daily_cap_per_person_cents=eur_to_cents(42.0),
                 cap_respected=True,
                 skipper_share_included=True,
                 items_json=json.dumps([{"label": "provisioning", "eur": 12.0}]),
@@ -199,8 +200,8 @@ def _seed_med_hop_voyage(db: Session) -> None:
             dest_port_id="port-cadiz",
             voyage_id=v.id,
             voyage_leg_id=leg.id,
-            base_amount_eur=95.0,
-            daily_cost_cap_per_person_eur=38.0,
+            base_amount_cents=eur_to_cents(95.0),
+            daily_cost_cap_per_person_cents=eur_to_cents(38.0),
             zero_profit_acknowledged=True,
             skipper_equal_share=True,
         )
@@ -208,7 +209,7 @@ def _seed_med_hop_voyage(db: Session) -> None:
     db.add(
         CostShareLedger(
             offer_id="offer-leg-med-modea",
-            daily_cap_per_person_eur=38.0,
+            daily_cap_per_person_cents=eur_to_cents(38.0),
             cap_respected=True,
             skipper_share_included=True,
         )
@@ -249,11 +250,11 @@ def _seed_atlantic_hop_voyage(db: Session) -> None:
             dest_port_id="port-santa-cruz",
             voyage_id=v.id,
             voyage_leg_id=leg.id,
-            base_amount_eur=380.0,
+            base_amount_cents=eur_to_cents(380.0),
             nuc_flag=True,
             skipper_credential="Capitaine 200",
             passenger_liability_insurance_ref="RC-PASS-CANARIES-12",
-            deposit_amount_eur=500.0,
+            deposit_amount_cents=eur_to_cents(500.0),
         )
     )
     db.commit()
@@ -341,21 +342,23 @@ def _seed_sample_offers(db: Session) -> None:
             title=title,
             origin_port_id=origin,
             dest_port_id=dest,
-            base_amount_eur=price,
-            daily_cost_cap_per_person_eur=daily_cap,
+            base_amount_cents=eur_to_cents(price),
+            daily_cost_cap_per_person_cents=(
+                eur_to_cents(daily_cap) if daily_cap is not None else None
+            ),
             zero_profit_acknowledged=lmode == LegalMode.co_navigation,
             skipper_equal_share=lmode == LegalMode.co_navigation,
             nuc_flag=nuc,
             skipper_credential=cred,
             passenger_liability_insurance_ref=ins,
-            deposit_amount_eur=deposit,
+            deposit_amount_cents=eur_to_cents(deposit) if deposit is not None else None,
         )
         db.add(offer)
         if lmode == LegalMode.co_navigation:
             db.add(
                 CostShareLedger(
                     offer_id=oid,
-                    daily_cap_per_person_eur=daily_cap or 40.0,
+                    daily_cap_per_person_cents=eur_to_cents(daily_cap or 40.0),
                     cap_respected=True,
                     skipper_share_included=True,
                 )

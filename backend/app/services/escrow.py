@@ -1,10 +1,10 @@
-from datetime import datetime
-
 from app.models.booking import Booking, EscrowAuthorization
 from app.models.enums import BookingStatus, CaptureTrigger, EscrowStatus
 from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
-from app.services.pricing import compute_price_breakdown
+from app.money import eur_to_cents
+from app.services.pricing import compute_price_breakdown_from_cents
+from app.time_utils import utc_now
 from sqlalchemy.orm import Session
 
 
@@ -59,12 +59,18 @@ def create_booking_with_escrow(
     booking_id: str,
     offer_id: str,
     guest_name: str,
-    base_amount_eur: float,
+    base_amount_eur: float | None = None,
+    base_amount_cents: int | None = None,
     capture_trigger: CaptureTrigger = CaptureTrigger.leg_departure,
     berths_reserved: int = 1,
 ) -> tuple[Booking, EscrowAuthorization]:
+    if base_amount_cents is None:
+        if base_amount_eur is None:
+            raise ValueError("base_amount_eur or base_amount_cents is required")
+        base_amount_cents = eur_to_cents(base_amount_eur)
+
     _reserve_berths(db, offer_id, berths_reserved)
-    breakdown = compute_price_breakdown(db, base_amount_eur)
+    breakdown = compute_price_breakdown_from_cents(db, base_amount_cents)
     booking = Booking(
         id=booking_id,
         offer_id=offer_id,
@@ -76,7 +82,7 @@ def create_booking_with_escrow(
         booking_id=booking_id,
         status=EscrowStatus.authorized,
         capture_trigger=capture_trigger,
-        authorized_amount_eur=float(breakdown.total_eur),
+        authorized_amount_cents=breakdown.total_amount_cents,
     )
     db.add(booking)
     db.add(escrow)
@@ -94,7 +100,7 @@ def on_leg_departure(db: Session, escrow_id: str) -> EscrowAuthorization:
         raise EscrowTransitionError("Capture trigger is not leg_departure")
     _transition(escrow, EscrowStatus.capture_pending)
     _transition(escrow, EscrowStatus.captured)
-    escrow.captured_at = datetime.utcnow()
+    escrow.captured_at = utc_now()
     db.commit()
     db.refresh(escrow)
     return escrow
@@ -110,7 +116,7 @@ def on_leg_arrival(db: Session, escrow_id: str) -> EscrowAuthorization:
         _transition(escrow, EscrowStatus.capture_pending)
     if escrow.status == EscrowStatus.capture_pending:
         _transition(escrow, EscrowStatus.captured)
-        escrow.captured_at = datetime.utcnow()
+        escrow.captured_at = utc_now()
     db.commit()
     db.refresh(escrow)
     return escrow
@@ -123,7 +129,7 @@ def release_after_payout_window(db: Session, escrow_id: str) -> EscrowAuthorizat
     if escrow.status != EscrowStatus.captured:
         raise EscrowTransitionError("Escrow must be captured before release")
     _transition(escrow, EscrowStatus.released)
-    escrow.released_at = datetime.utcnow()
+    escrow.released_at = utc_now()
     db.commit()
     db.refresh(escrow)
     return escrow

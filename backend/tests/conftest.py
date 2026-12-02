@@ -2,13 +2,13 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
-os.environ["NAVIBOAT_DATABASE_URL"] = "sqlite://"
+os.environ.setdefault("NAVIBOAT_DATABASE_URL", "sqlite://")
 
-from app.database import Base, get_db
+from app.database import Base, engine_connect_args, get_db
 from app.main import app
 from app.seed.run_seed import (
     _seed_atlantic_hop_voyage,
@@ -20,13 +20,39 @@ from app.seed.run_seed import (
 )
 
 
+def _is_postgres(db_url: str) -> bool:
+    return db_url.startswith("postgresql")
+
+
+def _test_engine():
+    db_url = os.environ["NAVIBOAT_DATABASE_URL"]
+    if db_url.startswith("sqlite"):
+        return create_engine(
+            db_url,
+            connect_args=engine_connect_args(db_url),
+            poolclass=StaticPool,
+        )
+    return create_engine(
+        db_url,
+        connect_args=engine_connect_args(db_url),
+        poolclass=NullPool,
+    )
+
+
+def _reset_database(engine) -> None:
+    db_url = str(engine.url)
+    if _is_postgres(db_url):
+        names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+        if names:
+            with engine.begin() as conn:
+                conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+    else:
+        Base.metadata.drop_all(bind=engine)
+
+
 @pytest.fixture()
 def db_session():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = _test_engine()
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
     db = TestingSessionLocal()
@@ -40,7 +66,9 @@ def db_session():
         yield db
     finally:
         db.close()
-        Base.metadata.drop_all(bind=engine)
+        _reset_database(engine)
+        if _is_postgres(str(engine.url)):
+            engine.dispose()
 
 
 @pytest.fixture()

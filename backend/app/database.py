@@ -5,8 +5,20 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 
-connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-engine = create_engine(settings.database_url, connect_args=connect_args)
+
+def engine_connect_args(database_url: str) -> dict:
+    if database_url.startswith("sqlite"):
+        return {"check_same_thread": False}
+    if database_url.startswith("postgresql"):
+        # Avoid psycopg3 stale server-side plans after schema/data churn in tests/migrations.
+        return {"prepare_threshold": None}
+    return {}
+
+
+engine = create_engine(
+    settings.database_url,
+    connect_args=engine_connect_args(settings.database_url),
+)
 
 
 @event.listens_for(engine, "connect")
@@ -33,6 +45,8 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
+    """SQLite dev/tests only — production schema is applied via Alembic."""
     from app import models  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
+    if settings.database_url.startswith("sqlite"):
+        Base.metadata.create_all(bind=engine)

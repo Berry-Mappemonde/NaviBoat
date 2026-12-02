@@ -54,7 +54,17 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 On startup, the SQLite database is created and seeded (Berry-Mappemonde showcase voyage, sample Mode A / Mode B offers, sample ports compatible with the Blue Intelligence schema). API: `http://127.0.0.1:8000/api/health`.
 
-Optional variables: `NAVIBOAT_DATABASE_URL` (PostgreSQL in prod / PostGIS), `NAVIBOAT_PSP_FEE_PERCENT`, `NAVIBOAT_PSP_FEE_FIXED_EUR`.
+### PostgreSQL / PostGIS (local)
+
+```bash
+docker compose up -d db
+cd backend
+export NAVIBOAT_DATABASE_URL=postgresql+psycopg://naviboat:naviboat@localhost:5432/naviboat
+python -m alembic upgrade head
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Environment variables (`NAVIBOAT_` prefix): `DATABASE_URL`, `CORS_ORIGINS` (comma-separated list), `PSP_FEE_PERCENT`, `PSP_FEE_FIXED_EUR`. PostGIS CI also runs `.github/workflows/ci-postgis.yml` (Alembic round-trip + pytest on PostgreSQL).
 
 ### Frontend (React + Vite + Leaflet)
 
