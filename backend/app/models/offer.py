@@ -36,14 +36,18 @@ class Offer(Base):
     # Mode B — commercial
     nuc_flag: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     skipper_credential: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    passenger_liability_insurance_ref: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    passenger_liability_insurance_ref: Mapped[str | None] = mapped_column(
+        String(256), nullable=True
+    )
     deposit_amount_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
 
     voyage_leg: Mapped["VoyageLeg | None"] = relationship(back_populates="offer")
-    cost_share_ledger: Mapped["CostShareLedger | None"] = relationship(back_populates="offer", uselist=False)
+    cost_share_ledger: Mapped["CostShareLedger | None"] = relationship(
+        back_populates="offer", uselist=False
+    )
     bookings: Mapped[list["Booking"]] = relationship(back_populates="offer")
 
 

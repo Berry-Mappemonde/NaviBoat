@@ -1,6 +1,5 @@
-from pydantic import BaseModel, ConfigDict
-
 from app.models.enums import LegalMode, OfferType
+from pydantic import BaseModel, ConfigDict
 
 
 class PriceBreakdownOut(BaseModel):
