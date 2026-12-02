@@ -54,7 +54,10 @@ def _reset_database(engine) -> None:
 def db_session():
     engine = _test_engine()
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    Base.metadata.create_all(bind=engine)
+    db_url = str(engine.url)
+    # PostgreSQL schema (incl. CHECK constraints) comes from Alembic in CI/local PG runs.
+    if not _is_postgres(db_url):
+        Base.metadata.create_all(bind=engine)
     db = TestingSessionLocal()
     _seed_tariff(db)
     _seed_ports(db)

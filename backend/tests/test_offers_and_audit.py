@@ -146,22 +146,35 @@ def test_legal_mode_immutable_service_layer(db_session: Session):
 
 @pytest.mark.skipif(not POSTGRES, reason="PostgreSQL CHECK constraints require Alembic migration")
 def test_db_rejects_mode_a_without_cap(db_session: Session):
-    with pytest.raises(IntegrityError):
-        db_session.execute(
-            text(
-                """
-                INSERT INTO offers (
-                  id, offer_type, legal_mode, title, base_amount_cents, currency,
-                  zero_profit_acknowledged, skipper_equal_share, is_active, created_at,
-                  voyage_id, origin_port_id, dest_port_id
-                ) VALUES (
-                  'pg-bad-mode-a', 'voyage_leg', 'co_navigation', 'bad', 100, 'EUR',
-                  TRUE, TRUE, TRUE, NOW(), 'voyage-med-hop', 'port-lorient', 'port-cadiz'
-                )
-                """
-            )
+    ck_count = db_session.execute(
+        text(
+            """
+            SELECT COUNT(*)
+            FROM pg_constraint c
+            JOIN pg_class t ON c.conrelid = t.oid
+            WHERE t.relname = 'offers' AND c.conname = 'ck_mode_a'
+            """
         )
-        db_session.commit()
+    ).scalar_one()
+    assert ck_count == 1, "ck_mode_a missing — apply Alembic migration c3a1f7e92d10"
+
+    db_session.add(
+        Offer(
+            id="pg-bad-mode-a",
+            offer_type=OfferType.voyage_leg,
+            legal_mode=LegalMode.co_navigation,
+            title="bad",
+            base_amount_cents=100,
+            daily_cost_cap_per_person_cents=0,
+            voyage_id="voyage-med-hop",
+            origin_port_id="port-lorient",
+            dest_port_id="port-cadiz",
+            zero_profit_acknowledged=True,
+            skipper_equal_share=True,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db_session.flush()
     db_session.rollback()
 
 
