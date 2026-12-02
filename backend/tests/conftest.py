@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-os.environ["NAVIBOAT_DATABASE_URL"] = "sqlite://"
+os.environ.setdefault("NAVIBOAT_DATABASE_URL", "sqlite://")
 
 from app.database import Base, get_db
 from app.main import app
@@ -20,13 +20,20 @@ from app.seed.run_seed import (
 )
 
 
+def _test_engine():
+    db_url = os.environ["NAVIBOAT_DATABASE_URL"]
+    if db_url.startswith("sqlite"):
+        return create_engine(
+            db_url,
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+    return create_engine(db_url)
+
+
 @pytest.fixture()
 def db_session():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = _test_engine()
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
     db = TestingSessionLocal()

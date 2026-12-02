@@ -1,10 +1,12 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Float, ForeignKey, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 from app.models.enums import LegalMode, OfferType
+from app.money import cents_to_eur
+from app.time_utils import utc_now
 
 
 class Offer(Base):
@@ -25,11 +27,11 @@ class Offer(Base):
         ForeignKey("voyage_legs.id"), nullable=True, unique=True
     )
 
-    base_amount_eur: Mapped[float] = mapped_column(Float, nullable=False)
+    base_amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
 
     # Mode A — co-navigation
-    daily_cost_cap_per_person_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
+    daily_cost_cap_per_person_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     zero_profit_acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
     skipper_equal_share: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -37,14 +39,30 @@ class Offer(Base):
     nuc_flag: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     skipper_credential: Mapped[str | None] = mapped_column(String(128), nullable=True)
     passenger_liability_insurance_ref: Mapped[str | None] = mapped_column(String(256), nullable=True)
-    deposit_amount_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
+    deposit_amount_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     voyage_leg: Mapped["VoyageLeg | None"] = relationship(back_populates="offer")
     cost_share_ledger: Mapped["CostShareLedger | None"] = relationship(back_populates="offer", uselist=False)
     bookings: Mapped[list["Booking"]] = relationship(back_populates="offer")
+
+    @property
+    def base_amount_eur(self) -> float:
+        return cents_to_eur(self.base_amount_cents)
+
+    @property
+    def daily_cost_cap_per_person_eur(self) -> float | None:
+        if self.daily_cost_cap_per_person_cents is None:
+            return None
+        return cents_to_eur(self.daily_cost_cap_per_person_cents)
+
+    @property
+    def deposit_amount_eur(self) -> float | None:
+        if self.deposit_amount_cents is None:
+            return None
+        return cents_to_eur(self.deposit_amount_cents)
 
 
 class CostShareLedger(Base):
@@ -54,12 +72,16 @@ class CostShareLedger(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     offer_id: Mapped[str] = mapped_column(ForeignKey("offers.id"), unique=True, nullable=False)
-    daily_cap_per_person_eur: Mapped[float] = mapped_column(Float, nullable=False)
+    daily_cap_per_person_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     cap_respected: Mapped[bool] = mapped_column(Boolean, default=True)
     skipper_share_included: Mapped[bool] = mapped_column(Boolean, default=True)
     items_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     offer: Mapped["Offer"] = relationship(back_populates="cost_share_ledger")
+
+    @property
+    def daily_cap_per_person_eur(self) -> float:
+        return cents_to_eur(self.daily_cap_per_person_cents)
 
 
 from app.models.booking import Booking  # noqa: E402

@@ -33,6 +33,8 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
+    """SQLite dev/tests only — production schema is applied via Alembic."""
     from app import models  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
+    if settings.database_url.startswith("sqlite"):
+        Base.metadata.create_all(bind=engine)

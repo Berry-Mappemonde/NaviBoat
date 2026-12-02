@@ -1,0 +1,51 @@
+name: CI PostGIS
+
+on:
+  push:
+    branches: [main, "dev-*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-postgis:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: naviboat
+          POSTGRES_PASSWORD: naviboat
+          POSTGRES_DB: naviboat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U naviboat -d naviboat"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Alembic upgrade head
+        env:
+          NAVIBOAT_DATABASE_URL: postgresql+psycopg://naviboat:naviboat@localhost:5432/naviboat
+        run: python -m alembic upgrade head
+      - name: Alembic downgrade base then upgrade head
+        env:
+          NAVIBOAT_DATABASE_URL: postgresql+psycopg://naviboat:naviboat@localhost:5432/naviboat
+        run: |
+          python -m alembic downgrade base
+          python -m alembic upgrade head
+      - name: Pytest against PostgreSQL
+        env:
+          NAVIBOAT_DATABASE_URL: postgresql+psycopg://naviboat:naviboat@localhost:5432/naviboat
+        run: python -m pytest -q

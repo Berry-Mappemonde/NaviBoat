@@ -54,7 +54,17 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Au démarrage, la base SQLite est créée et peuplée (voyage vitrine Berry-Mappemonde, offres types Mode A / Mode B, ports échantillon compatibles schéma Blue Intelligence). API : `http://127.0.0.1:8000/api/health`.
 
-Variables optionnelles : `NAVIBOAT_DATABASE_URL` (PostgreSQL en prod / PostGIS), `NAVIBOAT_PSP_FEE_PERCENT`, `NAVIBOAT_PSP_FEE_FIXED_EUR`.
+### PostgreSQL / PostGIS (local)
+
+```bash
+docker compose up -d db
+cd backend
+export NAVIBOAT_DATABASE_URL=postgresql+psycopg://naviboat:naviboat@localhost:5432/naviboat
+python -m alembic upgrade head
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Variables d'environnement (`NAVIBOAT_` préfixe) : `DATABASE_URL`, `CORS_ORIGINS` (liste séparée par des virgules), `PSP_FEE_PERCENT`, `PSP_FEE_FIXED_EUR`.
 
 ### Frontend (React + Vite + Leaflet)
 

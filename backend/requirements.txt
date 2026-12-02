@@ -6,3 +6,5 @@ pydantic-settings>=2.6.0
 httpx>=0.28.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
+alembic>=1.14.0
+psycopg[binary]>=3.2.0

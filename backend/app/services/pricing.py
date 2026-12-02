@@ -1,8 +1,9 @@
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
 
+from app.money import cents_to_decimal, eur_to_cents
 from app.models.tariff import TariffConfig
 
 
@@ -12,6 +13,10 @@ class PriceBreakdown:
     psp_fee_eur: Decimal
     naviboat_fee_eur: Decimal
     total_eur: Decimal
+    base_amount_cents: int
+    psp_fee_cents: int
+    naviboat_fee_cents: int
+    total_amount_cents: int
     currency: str = "EUR"
 
     def as_dict(self) -> dict:
@@ -25,8 +30,13 @@ class PriceBreakdown:
         }
 
 
-def _quantize(amount: Decimal) -> Decimal:
-    return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+def _psp_fee_cents(base_amount_cents: int, tariff: TariffConfig) -> int:
+    if not tariff.psp_fee_passthrough:
+        return 0
+    raw = Decimal(base_amount_cents) * Decimal(str(tariff.psp_fee_percent)) + Decimal(
+        tariff.psp_fee_fixed_cents
+    )
+    return int(raw.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def get_active_tariff(db: Session) -> TariffConfig:
@@ -38,7 +48,7 @@ def get_active_tariff(db: Session) -> TariffConfig:
     )
     if row is None:
         row = TariffConfig(
-            naviboat_fee_amount=0.01,
+            naviboat_fee_cents=1,
             naviboat_fee_currency="EUR",
             psp_fee_passthrough=True,
         )
@@ -48,19 +58,23 @@ def get_active_tariff(db: Session) -> TariffConfig:
     return row
 
 
-def compute_price_breakdown(db: Session, base_amount_eur: float) -> PriceBreakdown:
+def compute_price_breakdown_from_cents(db: Session, base_amount_cents: int) -> PriceBreakdown:
     tariff = get_active_tariff(db)
-    base = Decimal(str(base_amount_eur))
-    navi_fee = Decimal(str(tariff.naviboat_fee_amount))
-    if tariff.psp_fee_passthrough:
-        psp = _quantize(base * Decimal(str(tariff.psp_fee_percent)) + Decimal(str(tariff.psp_fee_fixed)))
-    else:
-        psp = Decimal("0")
-    total = _quantize(base + psp + navi_fee)
+    psp_cents = _psp_fee_cents(base_amount_cents, tariff)
+    navi_cents = tariff.naviboat_fee_cents
+    total_cents = base_amount_cents + psp_cents + navi_cents
     return PriceBreakdown(
-        base_amount_eur=_quantize(base),
-        psp_fee_eur=psp,
-        naviboat_fee_eur=_quantize(navi_fee),
-        total_eur=total,
+        base_amount_eur=cents_to_decimal(base_amount_cents),
+        psp_fee_eur=cents_to_decimal(psp_cents),
+        naviboat_fee_eur=cents_to_decimal(navi_cents),
+        total_eur=cents_to_decimal(total_cents),
+        base_amount_cents=base_amount_cents,
+        psp_fee_cents=psp_cents,
+        naviboat_fee_cents=navi_cents,
+        total_amount_cents=total_cents,
         currency=tariff.naviboat_fee_currency,
     )
+
+
+def compute_price_breakdown(db: Session, base_amount_eur: float) -> PriceBreakdown:
+    return compute_price_breakdown_from_cents(db, eur_to_cents(base_amount_eur))
