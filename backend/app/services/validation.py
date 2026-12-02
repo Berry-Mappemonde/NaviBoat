@@ -19,7 +19,9 @@ def validate_offer_compliance(offer: Offer) -> list[str]:
 
     if offer.offer_type == OfferType.skippered_charter:
         if not offer.skipper_credential:
-            errors.append("skippered_charter requires verified skipper credential (Capitaine 200 / BACPN).")
+            errors.append(
+                "skippered_charter requires verified skipper credential (Capitaine 200 / BACPN)."
+            )
         if offer.nuc_flag is not True:
             errors.append("skippered_charter requires commercial vessel (NUC flag).")
         if not offer.passenger_liability_insurance_ref:
@@ -40,7 +42,9 @@ def validate_offer_compliance(offer: Offer) -> list[str]:
             if offer.nuc_flag is not True:
                 errors.append("Commercial voyage_leg requires commercial vessel (NUC flag).")
             if not offer.passenger_liability_insurance_ref:
-                errors.append("Commercial voyage_leg requires passenger liability insurance reference.")
+                errors.append(
+                    "Commercial voyage_leg requires passenger liability insurance reference."
+                )
             if not offer.skipper_credential:
                 errors.append(
                     "Commercial voyage_leg requires verified skipper credential (Capitaine 200 / BACPN)."

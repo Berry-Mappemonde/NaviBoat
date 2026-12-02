@@ -38,7 +38,7 @@ PORTS_SAMPLE = [
     ("port-helsinki", "Helsinki", "FI", 60.17, 24.96, "Uusimaa"),
 ]
 
-# Distances scaled proportionally to the circumnavigation total (38 747 mn), without NAVIGUIDE import.
+# Leg distances scaled to BERRY_TOTAL_NM (no NAVIGUIDE import).
 _RAW_BERRY_LEG_DISTANCES = [
     1200,
     3500,

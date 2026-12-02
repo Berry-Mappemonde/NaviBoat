@@ -1,15 +1,14 @@
 from decimal import Decimal
 
 import pytest
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
-
 from app.models.enums import LegalMode, OfferType
 from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
 from app.services.escrow import BerthCapacityError, create_booking_with_escrow
 from app.services.pricing import _quantize, compute_price_breakdown
 from app.services.validation import validate_offer_compliance
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
 
 
 @given(

@@ -5,7 +5,10 @@ def test_health(client):
 
 
 def test_list_offers_filters(client):
-    r = client.get("/api/offers", params={"offer_type": "voyage_leg", "legal_mode": "co_navigation"})
+    r = client.get(
+        "/api/offers",
+        params={"offer_type": "voyage_leg", "legal_mode": "co_navigation"},
+    )
     assert r.status_code == 200
     data = r.json()
     assert len(data) >= 1

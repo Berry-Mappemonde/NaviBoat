@@ -1,12 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy.orm import Session
-
 from app.models.booking import Booking, EscrowAuthorization
+from app.models.enums import BookingStatus, CaptureTrigger, EscrowStatus
 from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
-from app.models.enums import BookingStatus, CaptureTrigger, EscrowStatus
 from app.services.pricing import compute_price_breakdown
+from sqlalchemy.orm import Session
 
 
 class EscrowTransitionError(Exception):
@@ -33,7 +32,9 @@ ALLOWED_TRANSITIONS: dict[EscrowStatus, set[EscrowStatus]] = {
 def _transition(escrow: EscrowAuthorization, new_status: EscrowStatus) -> None:
     allowed = ALLOWED_TRANSITIONS.get(escrow.status, set())
     if new_status not in allowed:
-        raise EscrowTransitionError(f"Cannot transition escrow from {escrow.status.value} to {new_status.value}")
+        raise EscrowTransitionError(
+            f"Cannot transition escrow from {escrow.status.value} to {new_status.value}"
+        )
     escrow.status = new_status
 
 
