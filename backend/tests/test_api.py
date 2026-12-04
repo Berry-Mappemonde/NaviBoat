@@ -22,7 +22,7 @@ def test_berry_showcase(client):
     assert body["total_distance_nm"] == 38747
     assert body["crew_size"] == 6
     assert body["departure_date"] == "2027-05-15"
-    assert len(body["legs"]) == 10
+    assert len(body["legs"]) == 16
 
 
 def test_pricing_preview(client):
@@ -45,11 +45,13 @@ def test_catalog_stats(client):
     assert j["reference_catalog"]["eezs"] == 285
 
 
-def test_berry_leg_distances_sum_to_total(client):
+def test_berry_leg_distances_sum_to_partner_total(client):
     r = client.get("/api/voyages/showcase/berry-mappemonde")
     assert r.status_code == 200
-    legs = r.json()["legs"]
-    assert sum(leg["distance_nm"] for leg in legs) == 38747
+    voyage = r.json()
+    assert (
+        sum(leg["distance_nm"] for leg in voyage["legs"]) == voyage["routed_distance_nm"] == 38624
+    )
 
 
 def test_create_booking(client):

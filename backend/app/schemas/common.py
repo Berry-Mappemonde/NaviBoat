@@ -124,6 +124,11 @@ class OfferOut(BaseModel):
     commercial_invoice_requested: bool
 
 
+class LegLineString(BaseModel):
+    type: Literal["LineString"]
+    coordinates: list[tuple[float, float]]
+
+
 class VoyageLegOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -138,6 +143,16 @@ class VoyageLegOut(BaseModel):
     departure_at: datetime | None = None
     arrival_eta: datetime | None = None
     offer_id: str | None = None
+    source_distance_nm: int | None = None
+    route: LegLineString | None = None
+
+
+class VoyageLegDetailOut(VoyageLegOut):
+    weather_window: dict | list | str | None
+    formalities: dict | list | str | None
+    mpa_eez_alerts: dict | None
+    degraded: bool = False
+    degraded_reason: str | None = None
 
 
 class VoyageOut(BaseModel):
@@ -150,6 +165,12 @@ class VoyageOut(BaseModel):
     departure_date: str | None
     crew_size: int | None
     planned_route_note: str | None
+    routed_distance_nm: int | None = None
+    distance_gap_nm: int | None = None
+    official_source: str | None = None
+    route_source: str | None = None
+    degraded: bool = False
+    degraded_reason: str | None = None
     legs: list[VoyageLegOut] = []
 
 

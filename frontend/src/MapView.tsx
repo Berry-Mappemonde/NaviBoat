@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MapContainer, Marker, Pane, Polyline, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, Pane, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Offer, Port, VectorLayer, ViewportPort, VoyageLeg } from "./api";
@@ -11,6 +11,26 @@ import { legGeometry, portCoordinates, type Coordinates } from "./search";
 const worldCenter: Coordinates = [20, 0];
 const portIcon = L.divIcon({ className: "nb-port-marker", iconSize: [22, 22] });
 const marineRegionsAttribution = '<a href="https://www.marineregions.org/">Marine Regions</a> (CC BY 4.0)';
+
+function splitAtDateline(points: Coordinates[]): Coordinates[][] {
+  const segments: Coordinates[][] = [[]];
+  for (const point of points) {
+    const current = segments[segments.length - 1];
+    const last = current[current.length - 1];
+    if (last && Math.abs(point[1] - last[1]) > 180) segments.push([point]);
+    else current.push(point);
+  }
+  return segments;
+}
+
+function unwrapLongitudes(points: Coordinates[]): Coordinates[] {
+  const unwrapped: Coordinates[] = [];
+  for (const [latitude, longitude] of points) {
+    const previous = unwrapped[unwrapped.length - 1]?.[1] ?? longitude;
+    unwrapped.push([latitude, longitude + 360 * Math.round((previous - longitude) / 360)]);
+  }
+  return unwrapped;
+}
 
 function MapViewport({ points }: { points: Coordinates[] | null }) {
   const map = useMap();
@@ -99,7 +119,7 @@ export function MapView({
   const legLines = useMemo(() => legGeometry(showcaseLegs, ports), [showcaseLegs, ports]);
   const focusPoints = useMemo(() => {
     const leg = legLines.find(({ leg }) => leg.id === activeLegId);
-    if (leg) return leg.points;
+    if (leg) return unwrapLongitudes(leg.points);
     const origin = portCoordinates(ports.get(selectedOriginId ?? ""));
     if (origin) return [origin];
     return legLines.length ? legLines.flatMap(({ points }) => points) : null;
@@ -120,20 +140,27 @@ export function MapView({
         {legLines.map(({ leg, points }) => (
           <Polyline
             key={leg.id}
-            positions={points}
+            positions={leg.id === activeLegId || !leg.route
+              ? unwrapLongitudes(points)
+              : splitAtDateline(points)}
+            className={leg.route ? "voyage-route" : "voyage-route-fallback"}
             pathOptions={{
               color: leg.id === activeLegId ? "#7ee0ff" : "#3db8d6",
               weight: leg.id === activeLegId ? 5 : 3,
               opacity: 0.85,
+              dashArray: leg.route ? undefined : "6 6",
             }}
             eventHandlers={{ click: () => onSelectLeg(leg) }}
-          />
+          >
+            <Tooltip>{leg.route ? "NAVIGUIDE route" : "Straight port-to-port estimate"}</Tooltip>
+          </Polyline>
         ))}
         <ViewportMarkers onSelectPort={onSelectPort} />
         <OfferClusters offers={offers} ports={ports} selectedOfferId={selectedOfferId} onSelectOffer={onSelectOffer} />
       </MapContainer>
       <fieldset className="map-layers">
         <legend>Map layers</legend>
+        {legLines.some(({ leg }) => !leg.route) && <p>Dashed lines show straight port-to-port estimates.</p>}
         {(["mpas", "eezs"] as const).map(layer => (
           <label key={layer} className={`map-layer-${layer}`}>
             <input type="checkbox" checked={layers[layer]} onChange={event => {

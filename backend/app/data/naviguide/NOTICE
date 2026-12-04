@@ -1,0 +1,8 @@
+NAVIGUIDE partner API voyage snapshot
+Copyright 2026 Association Berry-Mappemonde
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+plan_2027.json and route_2027.geojson are unmodified copies from
+https://github.com/Berry-Mappemonde/naviguide-partner-api
+commit 28526888299326473f06ce134005a11f66fe9a88. The voyage was computed
+by NAVIGUIDE (https://naviguide.fr). See the source repository's DATA_SOURCES.md.

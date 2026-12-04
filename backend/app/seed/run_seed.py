@@ -1,5 +1,4 @@
 import json
-from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -10,10 +9,8 @@ from app.models.port import Port
 from app.models.tariff import TariffConfig
 from app.models.voyage import Voyage, VoyageLeg
 from app.money import eur_to_cents
-
-BERRY_TOTAL_NM = 38747
-BERRY_DEPARTURE = date(2027, 5, 15)
-BERRY_CREW = 6
+from app.services.berry_voyage import BERRY_CREW, BERRY_ID, sync_berry_voyage
+from app.services.naviguide_client import get_naviguide_client
 
 PORTS_SAMPLE = [
     ("port-lorient", "Lorient", "FR", 47.75, -3.37, "Brittany"),
@@ -39,38 +36,19 @@ PORTS_SAMPLE = [
     ("port-helsinki", "Helsinki", "FI", 60.17, 24.96, "Uusimaa"),
 ]
 
-# Leg distances scaled to BERRY_TOTAL_NM (no NAVIGUIDE import).
-_RAW_BERRY_LEG_DISTANCES = [
-    1200,
-    3500,
-    2200,
-    3200,
-    2400,
-    1300,
-    2800,
-    4200,
-    1100,
-    3800,
-]
-_BERRY_SCALE = BERRY_TOTAL_NM / sum(_RAW_BERRY_LEG_DISTANCES)
-_BERRY_LEG_DISTANCES = [round(d * _BERRY_SCALE) for d in _RAW_BERRY_LEG_DISTANCES]
-_BERRY_LEG_DISTANCES[-1] += BERRY_TOTAL_NM - sum(_BERRY_LEG_DISTANCES)
-
-BERRY_LEG_CHAIN = [
-    ("port-brest", "port-las-palmas", _BERRY_LEG_DISTANCES[0]),
-    ("port-las-palmas", "port-cape-town", _BERRY_LEG_DISTANCES[1]),
-    ("port-cape-town", "port-mauritius", _BERRY_LEG_DISTANCES[2]),
-    ("port-mauritius", "port-fremantle", _BERRY_LEG_DISTANCES[3]),
-    ("port-fremantle", "port-sydney", _BERRY_LEG_DISTANCES[4]),
-    ("port-sydney", "port-auckland", _BERRY_LEG_DISTANCES[5]),
-    ("port-auckland", "port-papeete", _BERRY_LEG_DISTANCES[6]),
-    ("port-papeete", "port-panama", _BERRY_LEG_DISTANCES[7]),
-    ("port-panama", "port-miami", _BERRY_LEG_DISTANCES[8]),
-    ("port-miami", "port-brest", _BERRY_LEG_DISTANCES[9]),
-]
-
-BERRY_LEG_SPEED_KNOTS = 7.0
-BERRY_PORT_STAY_DAYS = 2
+# Preserve the ten existing demonstration offer prices on a clean seed.
+BERRY_OFFER_CENTS = (
+    63315,
+    184695,
+    116095,
+    168875,
+    126630,
+    68600,
+    147735,
+    221620,
+    58030,
+    200550,
+)
 
 
 def _seed_ports(db: Session) -> None:
@@ -107,51 +85,30 @@ def _seed_tariff(db: Session) -> None:
 
 
 def _seed_berry_voyage(db: Session) -> None:
-    if db.get(Voyage, "voyage-berry-mappemonde"):
+    new_showcase = db.get(Voyage, BERRY_ID) is None
+    voyage = sync_berry_voyage(db, get_naviguide_client())
+    if not new_showcase:
+        db.commit()
         return
-    voyage = Voyage(
-        id="voyage-berry-mappemonde",
-        title="Berry-Mappemonde Expedition",
-        showcase_flag=True,
-        total_distance_nm=BERRY_TOTAL_NM,
-        departure_date=BERRY_DEPARTURE,
-        crew_size=BERRY_CREW,
-        planned_route_note="Demonstration itinerary with scaled distances.",
-    )
-    db.add(voyage)
-    db.flush()
-
-    leg_depart = datetime(2027, 5, 15, 10, 0, 0)
-    for idx, (origin, dest, dist) in enumerate(BERRY_LEG_CHAIN):
-        leg_id = f"leg-berry-{idx + 1:02d}"
-        hours_at_sea = float(dist) / BERRY_LEG_SPEED_KNOTS
-        arrival_at = leg_depart + timedelta(hours=hours_at_sea)
-        leg = VoyageLeg(
-            id=leg_id,
-            voyage_id=voyage.id,
-            leg_index=idx,
-            origin_port_id=origin,
-            dest_port_id=dest,
-            distance_nm=float(dist),
-            departure_at=leg_depart,
-            arrival_eta=arrival_at,
-            berths_total=BERRY_CREW,
-            berths_left=max(0, BERRY_CREW - 1),
-        )
-        leg_depart = arrival_at + timedelta(days=BERRY_PORT_STAY_DAYS)
-        db.add(leg)
-        db.flush()
+    for leg, price_cents in zip(voyage.legs, BERRY_OFFER_CENTS, strict=False):
+        idx = leg.leg_index
+        offer_id = f"offer-berry-leg-{idx + 1:02d}"
+        if db.get(Offer, offer_id) is not None:
+            continue
+        leg.berths_left = BERRY_CREW - 1
+        origin = db.get_one(Port, leg.origin_port_id)
+        dest = db.get_one(Port, leg.dest_port_id)
         offer = Offer(
-            id=f"offer-berry-leg-{idx + 1:02d}",
+            id=offer_id,
             offer_type=OfferType.voyage_leg,
             legal_mode=LegalMode.co_navigation,
-            title=f"Berry-Mappemonde — leg {idx + 1} ({origin} → {dest})",
+            title=f"Berry-Mappemonde — leg {idx + 1} ({origin.name} → {dest.name})",
             description="Crew berth on a Mode A co-navigation leg with capped cost-sharing.",
-            origin_port_id=origin,
-            dest_port_id=dest,
+            origin_port_id=leg.origin_port_id,
+            dest_port_id=leg.dest_port_id,
             voyage_id=voyage.id,
-            voyage_leg_id=leg_id,
-            base_amount_cents=eur_to_cents(round(35.0 * (dist / 100), 2)),
+            voyage_leg_id=leg.id,
+            base_amount_cents=price_cents,
             daily_cost_cap_per_person_cents=eur_to_cents(42.0),
             zero_profit_acknowledged=True,
             skipper_equal_share=True,

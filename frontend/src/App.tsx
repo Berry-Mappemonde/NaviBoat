@@ -8,6 +8,7 @@ import {
   fetchPortContext,
   fetchPortsByIds,
   fetchPricingCents,
+  fetchVoyageLeg,
   fetchVoyages,
   type Offer,
   type ViewportPort,
@@ -169,8 +170,15 @@ export default function App() {
   );
 
   const showcaseLegs = berry.data?.legs ?? emptyLegs;
-  const activeLegId = showcaseLegs.find(leg =>
-    offerId ? leg.offer_id === offerId : leg.id === location.legId)?.id ?? null;
+  const selectedLeg = showcaseLegs.find(leg =>
+    offerId ? leg.offer_id === offerId : leg.id === location.legId);
+  const activeLegId = selectedLeg?.id ?? null;
+  const activeLegIndex = selectedLeg?.leg_index;
+  const activeVoyageId = selectedLeg?.voyage_id;
+  const loadLeg = useMemo(() => activeVoyageId && activeLegIndex !== undefined
+    ? (signal: AbortSignal) => fetchVoyageLeg(activeVoyageId, activeLegIndex, signal)
+    : null, [activeVoyageId, activeLegIndex]);
+  const legDetail = useRead(loadLeg);
   const mapOffers = useMemo(() => {
     if (view === "explore") return visibleOffers;
     const ids = new Set(showcaseLegs.map(leg => leg.offer_id));
@@ -184,12 +192,11 @@ export default function App() {
     navigate({ view: "berry", legId: leg.id, offerId: leg.offer_id }), [navigate]);
 
   useEffect(() => {
-    if (offerId) detailsRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [offerId]);
+    if (offerId && view === "explore") detailsRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [offerId, view]);
 
   const filtersWaiting = (Boolean(filters.area) && !ports.data) ||
     (hasScheduleFilter(filters) && !voyages.data);
-  const legWithoutOffer = showcaseLegs.find(leg => leg.id === activeLegId && !leg.offer_id);
   const offerDetails = offerId && (
     <section className="offer-details" aria-label="Offer details" ref={detailsRef} aria-busy={detail.loading}>
       <div className="details-actions">
@@ -249,12 +256,13 @@ export default function App() {
           ) : (
             berry.data ? (
               <BerryShowcase voyage={berry.data} ports={portsById} offers={offersById}
-                activeLegId={activeLegId} onSelectLeg={selectLeg} />
+                activeLegId={activeLegId} onSelectLeg={selectLeg}
+                detail={legDetail.data} detailStatus={<ReadStatus resource="leg details" {...legDetail} />}
+                offerDetails={offerDetails} />
             ) : <ReadStatus resource="showcase" {...berry} />
           )}
 
-          {view === "berry" && offerDetails}
-          {legWithoutOffer && <p role="status">This leg has no linked offer.</p>}
+          {view === "berry" && !activeLegId && offerDetails}
 
           <ReadStatus resource="ports" {...ports} />
           <ReadStatus resource="voyage legs" {...voyages} />

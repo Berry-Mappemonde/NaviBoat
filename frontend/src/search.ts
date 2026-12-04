@@ -150,6 +150,10 @@ export function portCoordinates(port: Port | undefined): Coordinates | null {
 
 export function legGeometry(legs: readonly VoyageLeg[], ports: ReadonlyMap<string, Port>) {
   return legs.flatMap(leg => {
+    if (leg.route) {
+      const points: Coordinates[] = leg.route.coordinates.map(([longitude, latitude]) => [latitude, longitude]);
+      return [{ leg, points }];
+    }
     const origin = portCoordinates(ports.get(leg.origin_port_id));
     const destination = portCoordinates(ports.get(leg.dest_port_id));
     return origin && destination ? [{ leg, points: [origin, destination] }] : [];

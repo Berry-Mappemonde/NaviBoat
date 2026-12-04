@@ -45,6 +45,8 @@ export interface Port {
   is_marina: boolean;
 }
 
+export type SourceValue = string | number | boolean | null | SourceValue[] | { [key: string]: SourceValue };
+
 export interface VoyageLeg {
   id: string;
   voyage_id: string;
@@ -52,6 +54,8 @@ export interface VoyageLeg {
   origin_port_id: string;
   dest_port_id: string;
   distance_nm: number | null;
+  source_distance_nm: number | null;
+  route: { type: "LineString"; coordinates: [longitude: number, latitude: number][] } | null;
   departure_at: string | null;
   arrival_eta: string | null;
   berths_total: number | null;
@@ -59,7 +63,32 @@ export interface VoyageLeg {
   offer_id: string | null;
 }
 
-export interface Voyage {
+interface RouteStatus {
+  degraded: boolean;
+  degraded_reason: string | null;
+}
+
+export interface ZoneCrossing {
+  name?: string | null;
+  geoname?: string | null;
+  mrgid?: number | string | null;
+  source_id?: string;
+}
+
+export interface VoyageLegDetail extends VoyageLeg, RouteStatus {
+  weather_window: SourceValue;
+  formalities: SourceValue;
+  mpa_eez_alerts: {
+    eez_crossings: ZoneCrossing[] | null;
+    eez_source: string | null;
+    eez_observation: { eez: ZoneCrossing | null; lat: number; lon: number } | null;
+    partner_eez: SourceValue[];
+    mpa_crossings: ZoneCrossing[] | null;
+    partner_mpa_count: number | null;
+  } | null;
+}
+
+export interface Voyage extends RouteStatus {
   id: string;
   title: string;
   showcase_flag: boolean;
@@ -67,6 +96,10 @@ export interface Voyage {
   departure_date: string | null;
   crew_size: number | null;
   planned_route_note: string | null;
+  routed_distance_nm: number | null;
+  distance_gap_nm: number | null;
+  official_source: string | null;
+  route_source: string | null;
   legs: VoyageLeg[];
 }
 
@@ -200,6 +233,12 @@ export function fetchPortContext(id: string, signal?: AbortSignal) {
 
 export function fetchBerryShowcase(signal?: AbortSignal) {
   return read<Voyage>("/voyages/showcase/berry-mappemonde", "Berry-Mappemonde", signal);
+}
+
+export function fetchVoyageLeg(voyageId: string, index: number, signal?: AbortSignal) {
+  return read<VoyageLegDetail>(
+    `/voyages/${encodeURIComponent(voyageId)}/legs/${index}`, "voyage leg", signal,
+  );
 }
 
 export function fetchVoyages(signal?: AbortSignal) {

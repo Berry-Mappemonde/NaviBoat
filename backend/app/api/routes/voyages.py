@@ -1,74 +1,107 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.database import get_db
+from app.api.deps import DbSession, require_roles
+from app.models.enums import UserRole
 from app.models.voyage import Voyage, VoyageLeg
-from app.schemas.common import VoyageLegOut, VoyageOut
+from app.schemas.common import LegLineString, VoyageLegDetailOut, VoyageLegOut, VoyageOut
+from app.services.berry_voyage import BERRY_ID, route_geojson, sync_berry_voyage
+from app.services.naviguide_client import NaviguideClient, get_naviguide_client
 
 router = APIRouter(prefix="/voyages", tags=["voyages"])
 
 
-def _voyage_to_out(v: Voyage) -> VoyageOut:
-    legs = []
-    for leg in v.legs:
-        offer_id = leg.offer.id if leg.offer and leg.offer.is_active else None
-        legs.append(
-            VoyageLegOut(
-                id=leg.id,
-                voyage_id=leg.voyage_id,
-                leg_index=leg.leg_index,
-                origin_port_id=leg.origin_port_id,
-                dest_port_id=leg.dest_port_id,
-                distance_nm=leg.distance_nm,
-                berths_total=leg.berths_total,
-                berths_left=leg.berths_left,
-                departure_at=leg.departure_at,
-                arrival_eta=leg.arrival_eta,
-                offer_id=offer_id,
-            )
-        )
-    return VoyageOut(
-        id=v.id,
-        title=v.title,
-        showcase_flag=v.showcase_flag,
-        total_distance_nm=v.total_distance_nm,
-        departure_date=v.departure_date.isoformat() if v.departure_date else None,
-        crew_size=v.crew_size,
-        planned_route_note=v.planned_route_note,
-        legs=legs,
+def _leg_to_out(leg: VoyageLeg) -> VoyageLegOut:
+    geometry = route_geojson(leg.route)
+    return VoyageLegOut(
+        id=leg.id,
+        voyage_id=leg.voyage_id,
+        leg_index=leg.leg_index,
+        origin_port_id=leg.origin_port_id,
+        dest_port_id=leg.dest_port_id,
+        distance_nm=leg.distance_nm,
+        source_distance_nm=leg.source_distance_nm,
+        berths_total=leg.berths_total,
+        berths_left=leg.berths_left,
+        departure_at=leg.departure_at,
+        arrival_eta=leg.arrival_eta,
+        offer_id=leg.offer.id if leg.offer and leg.offer.is_active else None,
+        route=LegLineString.model_validate(geometry) if geometry else None,
     )
+
+
+def _voyage_to_out(voyage: Voyage) -> VoyageOut:
+    return VoyageOut(
+        id=voyage.id,
+        title=voyage.title,
+        showcase_flag=voyage.showcase_flag,
+        total_distance_nm=voyage.total_distance_nm,
+        departure_date=voyage.departure_date.isoformat() if voyage.departure_date else None,
+        crew_size=voyage.crew_size,
+        planned_route_note=voyage.planned_route_note,
+        legs=[_leg_to_out(leg) for leg in voyage.legs],
+        **(voyage.naviguide_state or {}),
+    )
+
+
+def _read_voyage(db: Session, voyage_id: str) -> VoyageOut:
+    voyage = db.get(
+        Voyage, voyage_id, options=[joinedload(Voyage.legs).joinedload(VoyageLeg.offer)]
+    )
+    if not voyage:
+        raise HTTPException(status_code=404, detail="Voyage not found")
+    return _voyage_to_out(voyage)
 
 
 @router.get("", response_model=list[VoyageOut])
-def list_voyages(db: Session = Depends(get_db), showcase_only: bool = False):
-    q = db.query(Voyage).options(joinedload(Voyage.legs).joinedload(VoyageLeg.offer))
+def list_voyages(db: DbSession, showcase_only: bool = False):
+    query = select(Voyage).options(joinedload(Voyage.legs).joinedload(VoyageLeg.offer))
     if showcase_only:
-        q = q.filter(Voyage.showcase_flag.is_(True))
-    voyages = q.all()
-    return [_voyage_to_out(v) for v in voyages]
+        query = query.where(Voyage.showcase_flag.is_(True))
+    return [_voyage_to_out(voyage) for voyage in db.scalars(query).unique()]
 
 
 @router.get("/showcase/berry-mappemonde", response_model=VoyageOut)
-def berry_mappemonde_showcase(db: Session = Depends(get_db)):
-    v = (
-        db.query(Voyage)
-        .options(joinedload(Voyage.legs).joinedload(VoyageLeg.offer))
-        .filter(Voyage.id == "voyage-berry-mappemonde")
-        .first()
+def berry_mappemonde_showcase(db: DbSession):
+    return _read_voyage(db, BERRY_ID)
+
+
+@router.post(
+    "/showcase/berry-mappemonde/sync",
+    response_model=VoyageOut,
+    dependencies=[Depends(require_roles(UserRole.admin))],
+)
+def sync_berry_showcase(
+    db: DbSession, partner: Annotated[NaviguideClient, Depends(get_naviguide_client)]
+):
+    voyage = sync_berry_voyage(db, partner)
+    db.commit()
+    return _voyage_to_out(voyage)
+
+
+@router.get("/{voyage_id}/legs/{leg_index}", response_model=VoyageLegDetailOut)
+def get_voyage_leg(voyage_id: str, leg_index: int, db: DbSession):
+    leg = db.scalar(
+        select(VoyageLeg)
+        .where(VoyageLeg.voyage_id == voyage_id, VoyageLeg.leg_index == leg_index)
+        .options(joinedload(VoyageLeg.offer), joinedload(VoyageLeg.voyage))
     )
-    if not v:
-        raise HTTPException(status_code=404, detail="Showcase voyage not seeded")
-    return _voyage_to_out(v)
+    if leg is None:
+        raise HTTPException(status_code=404, detail="Voyage leg not found")
+    state = leg.voyage.naviguide_state or {}
+    return VoyageLegDetailOut(
+        **_leg_to_out(leg).model_dump(),
+        weather_window=leg.weather_window_json,
+        formalities=leg.formalities_json,
+        mpa_eez_alerts=leg.mpa_eez_alerts_json,
+        degraded=state.get("degraded", False),
+        degraded_reason=state.get("degraded_reason"),
+    )
 
 
 @router.get("/{voyage_id}", response_model=VoyageOut)
-def get_voyage(voyage_id: str, db: Session = Depends(get_db)):
-    v = (
-        db.query(Voyage)
-        .options(joinedload(Voyage.legs).joinedload(VoyageLeg.offer))
-        .filter(Voyage.id == voyage_id)
-        .first()
-    )
-    if not v:
-        raise HTTPException(status_code=404, detail="Voyage not found")
-    return _voyage_to_out(v)
+def get_voyage(voyage_id: str, db: DbSession):
+    return _read_voyage(db, voyage_id)
