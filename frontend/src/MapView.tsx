@@ -1,128 +1,102 @@
 import { useEffect, useMemo } from "react";
-import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, Pane, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import type { Offer, Port, VoyageLeg } from "./api";
+import { OfferClusters } from "./components/OfferClusters";
+import { legGeometry, portCoordinates, type Coordinates } from "./search";
+
+const worldCenter: Coordinates = [20, 0];
 
 const portIcon = L.divIcon({
   className: "nb-port-marker",
-  html: '<div style="width:10px;height:10px;border-radius:50%;background:#3db8d6;border:2px solid #0b1622"></div>',
+  iconSize: [10, 10],
 });
 
-function FitBounds({ points }: { points: [number, number][] }) {
+function MapViewport({ points }: { points: Coordinates[] | null }) {
   const map = useMap();
   useEffect(() => {
-    if (points.length === 0) return;
-    const bounds = L.latLngBounds(points);
-    map.fitBounds(bounds, { padding: [30, 30] });
+    if (points?.length) {
+      map.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 7 });
+    } else {
+      map.setView(worldCenter, 2);
+    }
   }, [map, points]);
+
+  useEffect(() => {
+    const resize = new ResizeObserver(() => map.invalidateSize({ debounceMoveend: true }));
+    resize.observe(map.getContainer());
+    return () => resize.disconnect();
+  }, [map]);
   return null;
 }
 
 interface MapViewProps {
-  ports: Port[];
-  offers: Offer[];
+  ports: ReadonlyMap<string, Port>;
+  offers: readonly Offer[];
   selectedOfferId: string | null;
-  showcaseLegs: VoyageLeg[];
+  selectedOriginId: string | null;
+  showcaseLegs: readonly VoyageLeg[];
   activeLegId: string | null;
   onSelectLeg: (leg: VoyageLeg) => void;
+  onSelectOffer: (id: string) => void;
 }
 
 export function MapView({
   ports,
   offers,
   selectedOfferId,
+  selectedOriginId,
   showcaseLegs,
   activeLegId,
   onSelectLeg,
+  onSelectOffer,
 }: MapViewProps) {
-  const portById = useMemo(() => new Map(ports.map((p) => [p.id, p])), [ports]);
-
-  const offerMarkers = offers
-    .map((o) => {
-      const portId = o.origin_port_id;
-      if (!portId) return null;
-      const p = portById.get(portId);
-      if (!p) return null;
-      return { offer: o, lat: p.latitude, lon: p.longitude };
-    })
-    .filter(Boolean) as { offer: Offer; lat: number; lon: number }[];
-
-  const legLines: [number, number][][] = showcaseLegs
-    .map((leg) => {
-      const o = portById.get(leg.origin_port_id);
-      const d = portById.get(leg.dest_port_id);
-      if (!o || !d) return null;
-      return [
-        [o.latitude, o.longitude],
-        [d.latitude, d.longitude],
-      ] as [number, number][];
-    })
-    .filter(Boolean) as [number, number][][];
-
-  const focusPoints: [number, number][] = [];
-  if (activeLegId) {
-    const leg = showcaseLegs.find((l) => l.id === activeLegId);
-    if (leg) {
-      const o = portById.get(leg.origin_port_id);
-      const d = portById.get(leg.dest_port_id);
-      if (o && d) {
-        focusPoints.push([o.latitude, o.longitude], [d.latitude, d.longitude]);
-      }
-    }
-  } else if (selectedOfferId) {
-    const sel = offers.find((o) => o.id === selectedOfferId);
-    if (sel?.origin_port_id) {
-      const p = portById.get(sel.origin_port_id);
-      if (p) focusPoints.push([p.latitude, p.longitude]);
-    }
-  }
+  const portMarkers = useMemo(() => Array.from(ports.values()).flatMap(port => {
+    const position = portCoordinates(port);
+    return position ? [{ position, port }] : [];
+  }), [ports]);
+  const legLines = useMemo(() => legGeometry(showcaseLegs, ports), [showcaseLegs, ports]);
+  const focusPoints = useMemo(() => {
+    const leg = legLines.find(({ leg }) => leg.id === activeLegId);
+    if (leg) return leg.points;
+    const origin = portCoordinates(ports.get(selectedOriginId ?? ""));
+    if (origin) return [origin];
+    return legLines.length ? legLines.flatMap(({ points }) => points) : null;
+  }, [activeLegId, selectedOriginId, legLines, ports]);
 
   return (
-    <MapContainer center={[20, 0]} zoom={2} scrollWheelZoom className="map-pane">
+    <MapContainer center={worldCenter} zoom={2} maxZoom={19} scrollWheelZoom className="map-pane">
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        maxZoom={19}
       />
-      {focusPoints.length > 0 && <FitBounds points={focusPoints} />}
-      {legLines.map((line, i) => (
+      <MapViewport points={focusPoints} />
+      {legLines.map(({ leg, points }) => (
         <Polyline
-          key={`leg-${i}`}
-          positions={line}
+          key={leg.id}
+          positions={points}
           pathOptions={{
-            color: showcaseLegs[i]?.id === activeLegId ? "#7ee0ff" : "#3db8d6",
-            weight: showcaseLegs[i]?.id === activeLegId ? 5 : 3,
+            color: leg.id === activeLegId ? "#7ee0ff" : "#3db8d6",
+            weight: leg.id === activeLegId ? 5 : 3,
             opacity: 0.85,
           }}
-          eventHandlers={{
-            click: () => {
-              const leg = showcaseLegs[i];
-              if (leg) onSelectLeg(leg);
-            },
-          }}
+          eventHandlers={{ click: () => onSelectLeg(leg) }}
         />
       ))}
-      {ports.map((p) => (
-        <Marker key={p.id} position={[p.latitude, p.longitude]} icon={portIcon}>
-          <Popup>
-            <strong>{p.name}</strong>
-            <br />
-            {p.country_code}
-          </Popup>
-        </Marker>
-      ))}
-      {offerMarkers.map(({ offer, lat, lon }) => (
-        <Marker
-          key={offer.id}
-          position={[lat, lon]}
-          opacity={selectedOfferId && selectedOfferId !== offer.id ? 0.5 : 1}
-        >
-          <Popup>
-            <strong>{offer.title}</strong>
-            <br />
-            {offer.legal_mode === "co_navigation" ? "Mode A — co-navigation" : "Mode B — commercial"}
-          </Popup>
-        </Marker>
-      ))}
+      <Pane name="ports" style={{ zIndex: 590 }}>
+        {portMarkers.map(({ port, position }) => (
+          <Marker key={port.id} position={position} icon={portIcon} title={port.name}>
+            <Popup>
+              <strong>{port.name}</strong>
+              <br />
+              {port.country_code}
+            </Popup>
+          </Marker>
+        ))}
+      </Pane>
+      <OfferClusters offers={offers} ports={ports} selectedOfferId={selectedOfferId} onSelectOffer={onSelectOffer} />
     </MapContainer>
   );
 }

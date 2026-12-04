@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app.models.enums import LegalMode, OfferType
 from pydantic import BaseModel, ConfigDict
 
@@ -7,6 +9,10 @@ class PriceBreakdownOut(BaseModel):
     psp_fee_eur: float
     naviboat_fee_eur: float
     total_eur: float
+    base_amount_cents: int
+    psp_fee_cents: int
+    naviboat_fee_cents: int
+    total_amount_cents: int
     currency: str
     label_naviboat_fee: str | None = None
 
@@ -66,12 +72,17 @@ class OfferOut(BaseModel):
     voyage_id: str | None
     voyage_leg_id: str | None
     base_amount_eur: float
+    base_amount_cents: int
     currency: str
     daily_cost_cap_per_person_eur: float | None
+    daily_cost_cap_per_person_cents: int | None
+    zero_profit_acknowledged: bool
+    skipper_equal_share: bool
     nuc_flag: bool | None
     skipper_credential: str | None
     passenger_liability_insurance_ref: str | None
     deposit_amount_eur: float | None
+    deposit_amount_cents: int | None
     is_active: bool
 
 
@@ -86,6 +97,8 @@ class VoyageLegOut(BaseModel):
     distance_nm: float | None
     berths_total: int
     berths_left: int
+    departure_at: datetime | None = None
+    arrival_eta: datetime | None = None
     offer_id: str | None = None
 
 

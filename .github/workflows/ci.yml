@@ -43,10 +43,12 @@ jobs:
         with:
           node-version: "20"
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: ESLint
         run: npm run lint
       - name: Typecheck
         run: npx tsc --noEmit
+      - name: Vitest
+        run: npm run test -- --run
       - name: Build
         run: npm run build

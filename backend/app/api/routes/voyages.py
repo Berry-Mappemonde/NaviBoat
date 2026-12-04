@@ -22,6 +22,8 @@ def _voyage_to_out(v: Voyage) -> VoyageOut:
                 distance_nm=leg.distance_nm,
                 berths_total=leg.berths_total,
                 berths_left=leg.berths_left,
+                departure_at=leg.departure_at,
+                arrival_eta=leg.arrival_eta,
                 offer_id=offer_id,
             )
         )
