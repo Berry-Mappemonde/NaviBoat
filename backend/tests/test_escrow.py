@@ -1,9 +1,11 @@
+import pytest
 from app.models.enums import CaptureTrigger, EscrowStatus
+from app.models.offer import Offer
 from app.services.escrow import (
+    EscrowEvent,
     EscrowTransitionError,
+    apply_escrow_event,
     create_booking_with_escrow,
-    on_leg_departure,
-    release_after_payout_window,
 )
 
 
@@ -13,14 +15,19 @@ def test_escrow_departure_capture_flow(db_session):
         booking_id="bkg_test1",
         offer_id="offer-berry-leg-01",
         guest_name="Alice",
-        base_amount_eur=420.0,
         capture_trigger=CaptureTrigger.leg_departure,
     )
+    offer = db_session.get_one(Offer, booking.offer_id)
     assert escrow.status == EscrowStatus.authorized
-    escrow = on_leg_departure(db_session, escrow.id)
-    assert escrow.status == EscrowStatus.captured
-    escrow = release_after_payout_window(db_session, escrow.id)
-    assert escrow.status == EscrowStatus.released
+    for event, status in (
+        (EscrowEvent.departure, EscrowStatus.capture_scheduled),
+        (EscrowEvent.departure, EscrowStatus.captured),
+        (EscrowEvent.arrival, EscrowStatus.payout_pending),
+        (EscrowEvent.release, EscrowStatus.paid_out),
+    ):
+        apply_escrow_event(db_session, offer, escrow, event)
+        assert escrow.status == status
+    db_session.commit()
 
 
 def test_escrow_invalid_transition(db_session):
@@ -29,10 +36,9 @@ def test_escrow_invalid_transition(db_session):
         booking_id="bkg_test2",
         offer_id="offer-berry-leg-02",
         guest_name="Bob",
-        base_amount_eur=100,
     )
-    try:
-        release_after_payout_window(db_session, escrow.id)
-        raise AssertionError("expected error")
-    except EscrowTransitionError:
-        pass
+    with pytest.raises(EscrowTransitionError):
+        apply_escrow_event(
+            db_session, db_session.get_one(Offer, booking.offer_id), escrow, EscrowEvent.release
+        )
+    assert escrow.status == EscrowStatus.authorized

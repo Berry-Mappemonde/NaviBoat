@@ -1,6 +1,7 @@
 import hashlib
 import os
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from app.auth.jwt import create_access_token
@@ -371,23 +372,35 @@ def test_document_rejects_mismatched_bytes_and_preserves_retry(client, users):
     assert client.put(link, headers=owner, content=CONTENT).status_code == 409
 
 
+def _booking_post(client, path="/api/bookings", *, headers=None, **kwargs):
+    return client.post(path, headers={**(headers or {}), "Idempotency-Key": uuid4().hex}, **kwargs)
+
+
 def test_instant_book_requires_both_verifications(client, users):
     guest = users["guest"]
     request = {"offer_id": "offer-berry-leg-03", "guest_name": "Display name"}
-    anonymous = _data(client.post("/api/bookings", json=request))
+    anonymous = _data(_booking_post(client, json=request))
     assert anonymous["booking"]["status"] == "pending"
     escrow_id = anonymous["escrow"]["id"]
-    assert client.post(f"/api/bookings/escrow/{escrow_id}/departure").status_code == 400
+    assert (
+        _booking_post(
+            client,
+            f"/api/bookings/escrow/{escrow_id}/departure",
+            headers=users["admin"],
+        ).status_code
+        == 400
+    )
     confirmed = _data(
-        client.post(
+        _booking_post(
+            client,
             f"/api/bookings/{anonymous['booking']['id']}/confirm",
             headers=users["admin"],
         )
     )
     assert confirmed["status"] == "confirmed"
     instant = request | {"instant_book": True}
-    assert client.post("/api/bookings", json=instant).status_code == 401
-    assert client.post("/api/bookings", headers=guest, json=instant).status_code == 403
+    assert _booking_post(client, json=instant).status_code == 401
+    assert _booking_post(client, headers=guest, json=instant).status_code == 403
     cv = _data(
         client.put(
             "/api/nautical-cvs/me",
@@ -400,10 +413,10 @@ def test_instant_book_requires_both_verifications(client, users):
     )
     doc = _upload(client, guest, "nautical_cv", cv["id"], "identity")
     _data(_review(client, users["reviewer"], doc))
-    assert client.post("/api/bookings", headers=guest, json=instant).status_code == 403
+    assert _booking_post(client, headers=guest, json=instant).status_code == 403
     doc = _upload(client, guest, "nautical_cv", cv["id"], "nautical_cv")
     _data(_review(client, users["reviewer"], doc))
-    result = _data(client.post("/api/bookings", headers=guest, json=instant))
+    result = _data(_booking_post(client, headers=guest, json=instant))
     assert result["booking"]["status"] == "confirmed"
     assert result["booking"]["guest_name"] == "guest"
     _data(
@@ -416,7 +429,7 @@ def test_instant_book_requires_both_verifications(client, users):
             },
         )
     )
-    assert client.post("/api/bookings", headers=guest, json=instant).status_code == 403
+    assert _booking_post(client, headers=guest, json=instant).status_code == 403
 
 
 def test_shipowner_can_publish_with_a_designated_skipper(client, users, db_session):
@@ -459,8 +472,8 @@ def test_shipowner_can_publish_with_a_designated_skipper(client, users, db_sessi
     assert client.delete(f"{path}/{grant['publisher_id']}", headers=skipper).status_code == 204
     assert client.post("/api/offers", headers=owner, json=payload).status_code == 422
     assert (
-        client.post(
-            "/api/bookings",
+        _booking_post(
+            client,
             json={
                 "offer_id": published["id"],
                 "guest_name": "Visitor",

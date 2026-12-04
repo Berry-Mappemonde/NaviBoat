@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import uuid4
@@ -124,6 +124,10 @@ class OfferOut(BaseModel):
     commercial_invoice_requested: bool
 
 
+class OfferDetailOut(OfferOut):
+    checkout_base_amount_cents: int
+
+
 class LegLineString(BaseModel):
     type: Literal["LineString"]
     coordinates: list[tuple[float, float]]
@@ -182,6 +186,11 @@ class BookingOut(BaseModel):
     guest_name: str
     instant_book: bool
     status: str
+    simulation: bool
+    start_date: date | None
+    end_date: date | None
+    seats_reserved: int | None
+    contract_reference: str | None
 
 
 class EscrowOut(BaseModel):
@@ -192,8 +201,13 @@ class EscrowOut(BaseModel):
     status: str
     capture_trigger: str
     authorized_amount_eur: float
-    captured_at: str | None = None
-    released_at: str | None = None
+    authorized_amount_cents: int
+    deposit_amount_cents: int | None
+    deposit_released_at: datetime | None
+    capture_scheduled_at: datetime | None
+    captured_at: datetime | None
+    payout_pending_at: datetime | None
+    released_at: datetime | None
 
 
 class ReferenceCatalogOut(BaseModel):

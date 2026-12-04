@@ -248,6 +248,6 @@ test("renders real 404 and recovers from browser network failure", async ({ page
   await context.setOffline(false);
   await details(page).getByRole("button", { name: "Retry offer details" }).click();
   await expect(details(page).getByRole("heading", { name: /Double cabin/ })).toBeVisible();
-  await expect(details(page).getByText("Rental availability")).toBeVisible();
+  await expect(details(page).getByText("Berths left")).toBeVisible();
   await expect(details(page).getByRole("region", { name: "Price breakdown" })).toBeVisible();
 });

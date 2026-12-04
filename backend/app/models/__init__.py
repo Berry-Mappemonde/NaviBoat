@@ -8,6 +8,15 @@ from app.models.compliance import (
     SkipperCredential,
     Vessel,
 )
+from app.models.finance import (
+    CostShareItem,
+    IdempotencyKey,
+    Invoice,
+    InvoiceLine,
+    JournalEntry,
+    JournalLine,
+    Receipt,
+)
 from app.models.geo import Eez, GeoIngestRun, Mpa, PortEez, PortMpa
 from app.models.offer import CostShareLedger, Offer
 from app.models.port import Port
@@ -19,6 +28,13 @@ __all__ = [
     "AuditLog",
     "Booking",
     "CostShareLedger",
+    "CostShareItem",
+    "IdempotencyKey",
+    "Invoice",
+    "InvoiceLine",
+    "JournalEntry",
+    "JournalLine",
+    "Receipt",
     "Eez",
     "EscrowAuthorization",
     "GeoIngestRun",

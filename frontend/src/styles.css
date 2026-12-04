@@ -761,3 +761,65 @@ button.secondary {
 .voyage-leg-detail dt { font-weight: 600; }
 .voyage-leg-detail dd { margin: 0.25rem 0 0.7rem; }
 .voyage-leg-detail ul { margin: 0.25rem 0; padding-left: 1.15rem; }
+
+.checkout-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: #0f2030;
+  overflow-wrap: anywhere;
+}
+
+.checkout-panel > h3 {
+  margin-top: 0;
+}
+
+.simulation-banner {
+  padding: .65rem .8rem;
+  border-left: .25rem solid #936000;
+  border-radius: .35rem;
+  background: #fff3d3;
+  color: #543700;
+}
+
+.checkout-form {
+  display: grid;
+  gap: .75rem;
+}
+
+.checkout-form label {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+}
+
+.checkout-form input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.checkout-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .6rem;
+}
+
+.escrow-timeline {
+  padding-left: 1.5rem;
+}
+
+.escrow-timeline li {
+  padding: .2rem 0;
+  color: var(--muted);
+}
+
+.escrow-timeline li[data-reached="true"] {
+  color: #a6e6cf;
+}
+
+.escrow-timeline li[aria-current="step"] {
+  color: #9fe8ff;
+  font-weight: 700;
+}

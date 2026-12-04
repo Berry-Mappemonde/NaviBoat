@@ -24,13 +24,18 @@ class BookingStatus(str, enum.Enum):
     confirmed = "confirmed"
     cancelled = "cancelled"
     completed = "completed"
+    voided = "voided"
+    refunded = "refunded"
 
 
 class EscrowStatus(str, enum.Enum):
     authorized = "authorized"
-    capture_pending = "capture_pending"
+    capture_scheduled = "capture_scheduled"
     captured = "captured"
-    released = "released"
+    payout_pending = "payout_pending"
+    paid_out = "paid_out"
+    voided = "voided"
+    disputed = "disputed"
     refunded = "refunded"
 
 

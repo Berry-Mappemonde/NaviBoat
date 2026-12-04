@@ -102,6 +102,7 @@ function OfferEditor({
   const [saved, setSaved] = useState(false);
   const [published, setPublished] = useState<Offer | null>(null);
   const isLeg = type === "voyage_leg";
+  const hasItinerary = isLeg || type === "cabin";
   const modeA = mode === "co_navigation";
   const today = new Date().toISOString().slice(0, 10);
   const vessel = vessels.find(item => item.id === selectedVessel);
@@ -118,7 +119,7 @@ function OfferEditor({
   }
 
   const voyage = voyages.find(item => item.id === voyageId);
-  const leg = voyage?.legs.find(item => item.id === legId);
+  const leg = hasItinerary ? voyage?.legs.find(item => item.id === legId) : undefined;
   const availableLegs = voyage?.legs.filter(item => !item.offer_id || item.offer_id === offer?.id) ?? [];
   const portName = (id: string) => ports.find(port => port.id === id)?.name ?? id;
 
@@ -131,10 +132,10 @@ function OfferEditor({
       legal_mode: mode,
       title: text("title"),
       description: text("description") || null,
-      origin_port_id: isLeg ? leg?.origin_port_id ?? (text("origin") || null) : text("origin") || null,
-      dest_port_id: isLeg ? leg?.dest_port_id ?? (text("destination") || null) : null,
-      voyage_id: isLeg ? voyageId || null : null,
-      voyage_leg_id: isLeg ? legId || null : null,
+      origin_port_id: leg?.origin_port_id ?? (text("origin") || null),
+      dest_port_id: leg?.dest_port_id ?? (isLeg ? text("destination") || null : null),
+      voyage_id: isLeg || leg ? voyageId || null : null,
+      voyage_leg_id: leg?.id ?? null,
       base_amount_cents: Number(text("amount")),
       daily_cost_cap_per_person_cents: modeA ? Number(text("cap")) : null,
       skipper_equal_share: modeA && form.has("share"),
@@ -216,13 +217,13 @@ function OfferEditor({
       <fieldset>
         <legend>{isLeg ? "Itinerary" : "Location"}</legend>
         <div className="work-fields">
-          {isLeg && <>
-            <label>Voyage<select required value={voyageId} onChange={event => { setVoyage(event.target.value); setLeg(""); }}>
+          {hasItinerary && <>
+            <label>Voyage<select required={isLeg} value={voyageId} onChange={event => { setVoyage(event.target.value); setLeg(""); }}>
               <option value="">Choose a voyage</option>
               {voyages.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select></label>
             {availableLegs.length > 0 && <label>Scheduled leg<select value={legId} onChange={event => setLeg(event.target.value)}>
-              <option value="">Enter ports manually</option>
+              <option value="">{isLeg ? "Enter ports manually" : "Choose a leg for bookable berths"}</option>
               {availableLegs.map(item => <option key={item.id} value={item.id}>
                 {portName(item.origin_port_id)} → {portName(item.dest_port_id)}
               </option>)}

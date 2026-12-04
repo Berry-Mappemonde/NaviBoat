@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Offer, OfferCompliance, Port, VoyageLeg } from "../api";
 import { formatCents, formatCount, formatDate, offerTypeLabels } from "../format";
 import { portName } from "../search";
+import { CheckoutPanel } from "./CheckoutPanel";
 import { LegalModeBadge, LegalModeNotice } from "./LegalModeBadge";
 
 const productDescriptions: Record<Offer["offer_type"], string> = {
@@ -31,6 +32,8 @@ export function StructuralCheck({ result }: { result: OfferCompliance }) {
 }
 
 export function OfferDetails({ offer, ports, leg, compliance, price }: Props) {
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const seatBooking = offer.offer_type === "voyage_leg" || offer.offer_type === "cabin";
   const costSharing = offer.legal_mode === "co_navigation";
   const suppliedProfessional = offer.offer_type === "skippered_charter" || offer.offer_type === "voyage_leg";
   return (
@@ -43,7 +46,7 @@ export function OfferDetails({ offer, ports, leg, compliance, price }: Props) {
       <dl className="facts">
         <dt>Origin</dt><dd>{portName(ports, offer.origin_port_id)}</dd>
         <dt>Destination</dt><dd>{offer.dest_port_id ? portName(ports, offer.dest_port_id) : "Unspecified"}</dd>
-        {offer.offer_type === "voyage_leg" ? (
+        {seatBooking ? (
           <>
             <dt>Scheduled departure</dt><dd>{formatDate(leg?.departure_at ?? null)}</dd>
             <dt>Estimated arrival</dt><dd>{formatDate(leg?.arrival_eta ?? null)}</dd>
@@ -81,6 +84,9 @@ export function OfferDetails({ offer, ports, leg, compliance, price }: Props) {
         </dl>
       )}
       {compliance}
+      {offer.is_active && (checkoutOpen
+        ? <CheckoutPanel offer={offer} leg={leg} />
+        : <button type="button" onClick={() => setCheckoutOpen(true)}>Open booking simulation</button>)}
     </>
   );
 }

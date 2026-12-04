@@ -99,7 +99,7 @@ export function indexLegs(voyages: readonly Voyage[]) {
 }
 
 export function findOfferLeg(offer: Offer, legs: ReadonlyMap<string, VoyageLeg>) {
-  if (offer.offer_type !== "voyage_leg" || !offer.voyage_leg_id) return undefined;
+  if (!offer.voyage_leg_id || (offer.offer_type !== "voyage_leg" && offer.offer_type !== "cabin")) return undefined;
   const leg = legs.get(offer.voyage_leg_id);
   return leg?.voyage_id === offer.voyage_id ? leg : undefined;
 }

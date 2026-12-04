@@ -178,6 +178,7 @@ def test_public_booking_still_unauthenticated(client):
     """Existing booking flow remains public (no auth header)."""
     r = client.post(
         "/api/bookings",
+        headers={"Idempotency-Key": "public-booking"},
         json={
             "offer_id": "offer-berry-leg-03",
             "guest_name": "Anonymous",

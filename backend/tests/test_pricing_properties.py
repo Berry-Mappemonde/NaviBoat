@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from app.models.enums import LegalMode, OfferType
@@ -6,10 +6,14 @@ from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
 from app.money import eur_to_cents
 from app.services.escrow import BerthCapacityError, create_booking_with_escrow
-from app.services.pricing import _quantize, compute_price_breakdown
+from app.services.pricing import compute_price_breakdown
 from app.services.validation import validate_offer_compliance
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+
+
+def _rounded_eur(amount: Decimal) -> Decimal:
+    return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 @given(
@@ -23,7 +27,7 @@ from hypothesis import strategies as st
 def test_total_equals_base_plus_psp_plus_naviboat_fee(db_session, base_cents: int):
     base_amount = Decimal(base_cents) / Decimal(100)
     bd = compute_price_breakdown(db_session, float(base_amount))
-    assert bd.total_eur == _quantize(bd.base_amount_eur + bd.psp_fee_eur + bd.naviboat_fee_eur)
+    assert bd.total_eur == _rounded_eur(bd.base_amount_eur + bd.psp_fee_eur + bd.naviboat_fee_eur)
     assert bd.naviboat_fee_eur == Decimal("0.01")
     assert bd.base_amount_eur >= Decimal("0")
     assert bd.psp_fee_eur >= Decimal("0")

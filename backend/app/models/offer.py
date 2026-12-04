@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -64,6 +64,25 @@ class Offer(Base):
         return cents_to_eur(self.base_amount_cents)
 
     @property
+    def cost_share_days(self) -> int:
+        leg = self.voyage_leg
+        if leg is None or leg.departure_at is None or leg.arrival_eta is None:
+            return 1
+        duration = leg.arrival_eta - leg.departure_at
+        return max(1, duration.days + int(duration > timedelta(days=duration.days)))
+
+    @property
+    def checkout_base_amount_cents(self) -> int:
+        if (
+            self.legal_mode == LegalMode.co_navigation
+            and self.daily_cost_cap_per_person_cents is not None
+        ):
+            return min(
+                self.base_amount_cents, self.daily_cost_cap_per_person_cents * self.cost_share_days
+            )
+        return self.base_amount_cents
+
+    @property
     def daily_cost_cap_per_person_eur(self) -> float | None:
         if self.daily_cost_cap_per_person_cents is None:
             return None
@@ -86,6 +105,11 @@ class CostShareLedger(Base):
     daily_cap_per_person_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     cap_respected: Mapped[bool] = mapped_column(Boolean, default=True)
     skipper_share_included: Mapped[bool] = mapped_column(Boolean, default=True)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    participant_count: Mapped[int | None]
+    actual_cost_cents: Mapped[int | None] = mapped_column(BigInteger)
+    skipper_equal_share_cents: Mapped[int | None] = mapped_column(BigInteger)
+    skipper_contribution_cents: Mapped[int | None] = mapped_column(BigInteger)
     items_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     offer: Mapped["Offer"] = relationship(back_populates="cost_share_ledger")
