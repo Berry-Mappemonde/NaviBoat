@@ -13,7 +13,7 @@ class GeometryValidationError(ValueError):
 
 
 def _coords_in_bounds(coords: Any) -> bool:
-    if isinstance(coords, (int, float)):
+    if not isinstance(coords, (list, tuple)) or not coords:
         return False
     if len(coords) >= 2 and all(isinstance(c, (int, float)) for c in coords[:2]):
         lon, lat = float(coords[0]), float(coords[1])
@@ -44,47 +44,33 @@ def validate_feature_geometry(geometry: dict[str, Any] | None) -> dict[str, Any]
     return geometry
 
 
-def geometry_to_wkt(geometry: dict[str, Any]) -> str:
-    """Minimal WKT serializer for test/SQLite fallback (Polygon/MultiPolygon/Point)."""
-    try:
-        from shapely.geometry import shape
-        from shapely.validation import explain_validity
-        from shapely.wkt import dumps as wkt_dumps
+def polygon_to_wkt(geometry: dict[str, Any], *, repair: bool = False) -> str:
+    """Normalize polygonal layers to the MultiPolygon database type."""
+    from shapely.geometry import MultiPolygon, shape
+    from shapely.ops import unary_union
+    from shapely.validation import explain_validity, make_valid
 
-        geom = shape(geometry)
-        if not geom.is_valid:
+    if geometry["type"] not in ("Polygon", "MultiPolygon"):
+        raise GeometryValidationError("area geometry must be Polygon or MultiPolygon")
+    geom = shape(geometry)
+    if not geom.is_valid:
+        if not repair:
             raise GeometryValidationError(explain_validity(geom))
-        return str(wkt_dumps(geom))
-    except ImportError:
-        return _geometry_to_wkt_pure(geometry)
-
-
-def _geometry_to_wkt_pure(geometry: dict[str, Any]) -> str:
-    gtype = geometry["type"]
-    coords = geometry["coordinates"]
-
-    def ring_wkt(ring: list[list[float]]) -> str:
-        inner = ", ".join(f"{x} {y}" for x, y in ring)
-        return f"({inner})"
-
-    if gtype == "Point":
-        x, y = coords
-        return f"POINT ({x} {y})"
-    if gtype == "Polygon":
-        rings = ", ".join(ring_wkt(r) for r in coords)
-        return f"POLYGON ({rings})"
-    if gtype == "MultiPolygon":
-        polys = []
-        for poly in coords:
-            rings = ", ".join(ring_wkt(r) for r in poly)
-            polys.append(f"({rings})")
-        return f"MULTIPOLYGON ({', '.join(polys)})"
-    raise GeometryValidationError(f"cannot serialize geometry type {gtype}")
+        geom = make_valid(geom)
+        if geom.geom_type == "GeometryCollection":
+            geom = unary_union(
+                [part for part in geom.geoms if part.geom_type in ("Polygon", "MultiPolygon")]
+            )
+    if geom.is_empty or geom.geom_type not in ("Polygon", "MultiPolygon"):
+        raise GeometryValidationError("area geometry has no polygonal component")
+    if geom.geom_type == "Polygon":
+        geom = MultiPolygon([geom])
+    return str(geom.wkt)
 
 
 def feature_source_id(feature: dict[str, Any], fallback_index: int) -> str:
     props = feature.get("properties") or {}
-    for key in ("source_id", "id", "ID", "OBJECTID"):
+    for key in ("source_id", "id", "ID", "OBJECTID", "mrgid"):
         if props.get(key) is not None:
             return str(props[key])
     if feature.get("id") is not None:

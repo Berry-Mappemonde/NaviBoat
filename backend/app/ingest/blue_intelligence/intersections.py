@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.models.geo import Eez, Mpa, PortEez, PortMpa
@@ -16,71 +16,62 @@ def _is_postgresql(session: Session) -> bool:
     return session.bind is not None and session.bind.dialect.name == "postgresql"
 
 
-def recompute_port_mpa(session: Session, *, dwithin_meters: float = 0.0) -> int:
-    """Rebuild ``port_mpa`` rows. Returns number of links inserted."""
-    session.execute(delete(PortMpa))
-    now = utc_now()
-    if _is_postgresql(session):
-        predicate = (
-            "ST_DWithin("
-            "ST_SetSRID(ST_MakePoint(ports.longitude, ports.latitude), 4326)::geography,"
-            "mpas.geom::geography,"
-            f" {dwithin_meters})"
-            if dwithin_meters > 0
-            else "ST_Intersects("
-            "ST_SetSRID(ST_MakePoint(ports.longitude, ports.latitude), 4326),"
-            "mpas.geom)"
-        )
-        result = session.execute(
-            text(
-                f"""
-                INSERT INTO port_mpa (port_id, mpa_id, computed_at)
-                SELECT ports.id, mpas.id, :computed_at
-                FROM ports
-                JOIN mpas ON {predicate}
-                ON CONFLICT (port_id, mpa_id) DO NOTHING
-                """
-            ),
-            {"computed_at": now},
-        )
-        if result.rowcount and result.rowcount > 0:
-            return int(result.rowcount)
-        return int(session.scalar(select(func.count()).select_from(PortMpa)) or 0)
+def _sync_postgis_links(session: Session, *, layer: str, distance: float = 0) -> int:
+    # The only callers select the known MPA and EEZ tables.
+    is_mpa = layer == "mpa"
+    public_filter = "WHERE areas.is_public" if is_mpa else ""
+    predicate = "ST_Intersects(ports.geom, pieces.geom)"
+    if distance > 0:
+        predicate = "ST_DWithin(ports.geom::geography, pieces.geom::geography, :distance)"
+    result = session.execute(
+        text(f"""
+            WITH pieces AS MATERIALIZED (
+                SELECT areas.id, ST_Subdivide(polygon.geom, 256) AS geom
+                FROM {layer}s AS areas
+                CROSS JOIN LATERAL ST_Dump(areas.geom) AS polygon
+                {public_filter}
+            ), matched AS MATERIALIZED (
+                SELECT DISTINCT nearby.id AS port_id, pieces.id AS area_id
+                FROM pieces CROSS JOIN LATERAL (
+                    SELECT ports.id FROM ports WHERE {predicate} OFFSET 0
+                ) AS nearby
+            ), removed AS (
+                DELETE FROM port_{layer} AS links
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM matched
+                    WHERE matched.port_id = links.port_id AND matched.area_id = links.{layer}_id
+                )
+            ), added AS (
+                INSERT INTO port_{layer} (port_id, {layer}_id, computed_at)
+                SELECT port_id, area_id, :computed_at FROM matched
+                ON CONFLICT (port_id, {layer}_id) DO NOTHING
+            )
+            SELECT count(*) FROM matched
+        """),
+        {"computed_at": utc_now(), "distance": distance},
+    )
+    return int(result.scalar_one())
 
-    return _recompute_port_mpa_sqlite(session, now)
+
+def recompute_port_mpa(session: Session, *, dwithin_meters: float = 0.0) -> int:
+    if _is_postgresql(session):
+        return _sync_postgis_links(session, layer="mpa", distance=dwithin_meters)
+    session.execute(delete(PortMpa))
+    return _recompute_port_mpa_sqlite(session, utc_now())
 
 
 def recompute_port_eez(session: Session) -> int:
-    session.execute(delete(PortEez))
-    now = utc_now()
     if _is_postgresql(session):
-        result = session.execute(
-            text(
-                """
-                INSERT INTO port_eez (port_id, eez_id, computed_at)
-                SELECT ports.id, eezs.id, :computed_at
-                FROM ports
-                JOIN eezs ON ST_Intersects(
-                    ST_SetSRID(ST_MakePoint(ports.longitude, ports.latitude), 4326),
-                    eezs.geom
-                )
-                ON CONFLICT (port_id, eez_id) DO NOTHING
-                """
-            ),
-            {"computed_at": now},
-        )
-        if result.rowcount and result.rowcount > 0:
-            return int(result.rowcount)
-        return int(session.scalar(select(func.count()).select_from(PortEez)) or 0)
-
-    return _recompute_port_eez_sqlite(session, now)
+        return _sync_postgis_links(session, layer="eez")
+    session.execute(delete(PortEez))
+    return _recompute_port_eez_sqlite(session, utc_now())
 
 
 def _recompute_port_mpa_sqlite(session: Session, computed_at) -> int:
     from shapely.geometry import Point, shape
     from shapely.wkt import loads as wkt_loads
 
-    mpas = session.scalars(select(Mpa)).all()
+    mpas = session.scalars(select(Mpa).where(Mpa.is_public.is_(True))).all()
     ports = session.scalars(select(Port)).all()
     poly_by_id: dict[str, Any] = {}
     for mpa in mpas:

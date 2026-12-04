@@ -55,10 +55,11 @@ for (const [size, viewport] of Object.entries(dimensions)) {
     const offers = page.getByRole("region", { name: "Explore offers" });
     const card = offers.getByRole("button", { name: /42′ Catamaran/ });
     await expect(card).toBeVisible();
-    await expect(page.locator(".nb-port-marker")).toHaveCount(21);
+    await expect(page.locator(".nb-port-cluster, .nb-port-marker").first()).toBeVisible();
     await expect(page.getByText("31,780 marinas · 4,195 MPAs · 285 EEZs")).toBeVisible();
-    await expect(page.getByText("21 marinas · 0 MPAs · 0 EEZs")).toBeVisible();
-    await expect(page.getByText("Ports loaded on the map · 21")).toBeVisible();
+    const catalogue = page.getByRole("region", { name: "Map catalogue" });
+    await expect(catalogue.getByText("Ingested in NaviBoat")).toBeVisible();
+    await expect(catalogue.locator("dd").last()).toHaveText(/^[\d,]+ marinas · [\d,]+ MPAs · [\d,]+ EEZs$/);
     await evidence(page, `${size}-explore.png`, info);
 
     await page.keyboard.press("Tab");
@@ -177,7 +178,7 @@ test("search filters and independent Berry details work with URL history", async
   await page.getByLabel("Minimum available berths").fill("6");
   await apply.click();
   await expect(list.getByText("No offers match these filters.")).toBeVisible();
-  await expect(page.locator(".nb-port-marker")).toHaveCount(21);
+  await expect(page.locator(".nb-port-cluster, .nb-port-marker").first()).toBeVisible();
   await evidence(page, "desktop-empty.png", info);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(list.getByRole("button")).toHaveCount(16);

@@ -8,6 +8,7 @@ from enum import Enum
 
 class EntityKind(str, Enum):
     MARINAS = "marinas"
+    PORTS_OF_ENTRY = "ports_of_entry"
     MPAS = "mpas"
     EEZS = "eezs"
 
