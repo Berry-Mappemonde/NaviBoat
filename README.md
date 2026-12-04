@@ -36,7 +36,19 @@ Decisions by Clément Filisetti, 2 December 2026 (Toronto time, UTC−5). Detail
 
 Still to be clarified during Phase 1 (outside these four decisions): insurance broker partnership without carrying risk, and detailed legal vehicle (intermediary, licensed PSP, possible ORIAS registration).
 
-## License and method
+## License
+
+Copyright 2026 Association Berry-Mappemonde.
+
+NaviBoat is released under the [Apache License, Version 2.0](LICENSE), the same license as the open agentic web runtime of [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web).
+
+Third-party components keep their own licenses:
+
+- Backend dependencies are MIT, BSD-3-Clause or Unlicense, except `psycopg` (LGPL-3.0-only, used as an unmodified, dynamically imported library) and `hypothesis` (MPL-2.0, tests only).
+- Frontend runtime dependencies: `react`, `react-dom` (MIT), `leaflet` (BSD-2-Clause), and `react-leaflet` with `@react-leaflet/core` (Hippocratic License 2.1, which adds ethical use conditions to the built bundle).
+- Map tiles and data: © OpenStreetMap contributors (ODbL). Blue Intelligence reference data (marinas, marine protected areas, EEZs) keeps the licenses of its upstream sources, including the EEZ dataset license to be reviewed before commercial use.
+
+## Method
 
 Documents in this repository rely only on public sources (help centers, terms of use, press releases, institutional sites). They do not reproduce proprietary code, listing databases, or private APIs.
 
