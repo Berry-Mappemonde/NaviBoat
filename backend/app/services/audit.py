@@ -9,7 +9,7 @@ from typing import Any
 
 from app.models.audit import AuditLog
 from app.time_utils import utc_now
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 GENESIS_PREV_HASH = "0" * 64
@@ -39,6 +39,9 @@ def append_audit_log(
     actor_id: str | None = None,
 ) -> AuditLog:
     """Insert the next audit_log row and extend the hash chain."""
+    if db.get_bind().dialect.name == "postgresql":
+        # Serialize allocation of the sequence number and its predecessor hash.
+        db.execute(text("SELECT pg_advisory_xact_lock(782021391)"))
     sequence_no = _next_sequence_no(db)
     prev_row = (
         db.query(AuditLog).filter(AuditLog.sequence_no == sequence_no - 1).first()

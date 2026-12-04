@@ -60,8 +60,7 @@ def get_active_tariff(db: Session) -> TariffConfig:
             psp_fee_passthrough=True,
         )
         db.add(row)
-        db.commit()
-        db.refresh(row)
+        db.flush()
     return row
 
 

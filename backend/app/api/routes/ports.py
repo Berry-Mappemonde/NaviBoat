@@ -49,7 +49,7 @@ def catalog_stats(db: Session = Depends(get_db)):
     marina_count = db.query(func.count(Port.id)).filter(Port.is_marina.is_(True)).scalar() or 0
     mpa_count = db.query(func.count(Mpa.id)).scalar() or 0
     eez_count = db.query(func.count(Eez.id)).scalar() or 0
-    offers_count = db.query(func.count(Offer.id)).scalar() or 0
+    offers_count = db.query(func.count(Offer.id)).filter(Offer.is_active.is_(True)).scalar() or 0
 
     ingest_runs = db.query(GeoIngestRun).order_by(GeoIngestRun.ingested_at.desc()).limit(5).all()
     last_runs = [

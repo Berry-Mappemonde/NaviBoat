@@ -1,0 +1,283 @@
+import { useCallback, useState, type FormEvent } from "react";
+import type {
+  AccountApi, Credential, LegalMode, Offer, OfferDraft, OfferType, Policy, Port, Vessel, Voyage,
+} from "../api";
+import { credentialLabels, offerTypeLabels } from "../format";
+import { messageFor, useWorkspaceData } from "../workspace";
+
+function currentCredential(credential: Credential | undefined, today: string) {
+  return credential?.verified_at && credential.issued_at <= today && credential.expires_at >= today;
+}
+
+function currentPolicy(policy: Policy | undefined, today: string) {
+  return policy?.verified_at && policy.passenger_liability_covered &&
+    policy.valid_from <= today && policy.valid_until >= today;
+}
+
+interface EditorProps {
+  api: AccountApi;
+  offer: Offer | null;
+  ports: Port[];
+  voyages: Voyage[];
+  vessels: Vessel[];
+  credentials: Credential[];
+  policies: Policy[];
+  onSaved: (offer: Offer) => void;
+  onPublished: (offer: Offer) => void;
+  onFleet: () => void;
+}
+
+function OfferEditor({
+  api, offer, ports, voyages, vessels, credentials, policies, onSaved, onPublished, onFleet,
+}: EditorProps) {
+  const [type, setType] = useState<OfferType>(offer?.offer_type ?? "voyage_leg");
+  const [mode, setMode] = useState<LegalMode>(offer?.legal_mode ?? "co_navigation");
+  const [voyageId, setVoyage] = useState(offer?.voyage_id ?? "");
+  const [legId, setLeg] = useState(offer?.voyage_leg_id ?? "");
+  const [selectedVessel, setVessel] = useState(offer?.vessel_id ?? "");
+  const [selectedCredential, setCredential] = useState(offer?.skipper_credential_id ?? "");
+  const [selectedPolicy, setPolicy] = useState(offer?.insurance_policy_id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [alert, setAlert] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [published, setPublished] = useState<Offer | null>(null);
+  const isLeg = type === "voyage_leg";
+  const modeA = mode === "co_navigation";
+  const today = new Date().toISOString().slice(0, 10);
+  const vessel = vessels.find(item => item.id === selectedVessel);
+  const credential = credentials.find(item => item.id === selectedCredential);
+  const vesselPolicies = policies.filter(item => item.vessel_id === selectedVessel);
+  const policy = vesselPolicies.find(item => item.id === selectedPolicy);
+  const blockers: string[] = [];
+  if (!modeA) {
+    if (!vessel?.nuc_verified || !vessel.nuc_verified_at) blockers.push("Select a vessel with approved NUC evidence.");
+    if ((type !== "bareboat" || selectedCredential) && !currentCredential(credential, today)) {
+      blockers.push("Select an approved, current professional skipper credential.");
+    }
+    if (!currentPolicy(policy, today)) blockers.push("Select approved, active passenger liability insurance for this vessel.");
+  }
+
+  const voyage = voyages.find(item => item.id === voyageId);
+  const leg = voyage?.legs.find(item => item.id === legId);
+  const availableLegs = voyage?.legs.filter(item => !item.offer_id || item.offer_id === offer?.id) ?? [];
+  const portName = (id: string) => ports.find(port => port.id === id)?.name ?? id;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const action = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
+    const text = (key: string) => String(form.get(key) ?? "").trim();
+    const patch: Omit<OfferDraft, "offer_type"> = {
+      legal_mode: mode,
+      title: text("title"),
+      description: text("description") || null,
+      origin_port_id: isLeg ? leg?.origin_port_id ?? (text("origin") || null) : text("origin") || null,
+      dest_port_id: isLeg ? leg?.dest_port_id ?? (text("destination") || null) : null,
+      voyage_id: isLeg ? voyageId || null : null,
+      voyage_leg_id: isLeg ? legId || null : null,
+      base_amount_cents: Number(text("amount")),
+      daily_cost_cap_per_person_cents: modeA ? Number(text("cap")) : null,
+      skipper_equal_share: modeA && form.has("share"),
+      zero_profit_acknowledged: modeA && form.has("zeroProfit"),
+      deposit_amount_cents: modeA || !text("deposit") ? null : Number(text("deposit")),
+      vessel_id: modeA ? null : selectedVessel || null,
+      skipper_credential_id: modeA ? null : selectedCredential || null,
+      insurance_policy_id: modeA ? null : selectedPolicy || null,
+    };
+    setBusy(true);
+    setAlert("");
+    setSaved(false);
+    try {
+      const draft = offer ? await api.updateDraft(offer.id, patch) :
+        await api.createDraft({ ...patch, offer_type: type });
+      onSaved(draft);
+      setSaved(true);
+      if (action === "publish") {
+        const active = await api.publish(draft.id);
+        onSaved(active);
+        setPublished(active);
+      }
+    } catch (error) {
+      setAlert(messageFor(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (published || offer?.is_active) {
+    const active = published ?? offer!;
+    return <section className="work-panel">
+      <h3>{active.title}</h3>
+      <p role="status">Offer published.</p>
+      <div className="actions">
+        <button onClick={() => onPublished(active)}>View published offer</button>
+        <button className="secondary" disabled={busy} onClick={async () => {
+          setBusy(true);
+          setAlert("");
+          try {
+            const inactive = await api.unpublish(active.id);
+            setPublished(null);
+            setSaved(false);
+            onSaved(inactive);
+          } catch (error) {
+            setAlert(messageFor(error));
+          } finally {
+            setBusy(false);
+          }
+        }}>Unpublish</button>
+      </div>
+      {alert && <p role="alert" className="error">{alert}</p>}
+    </section>;
+  }
+
+  return <section className="work-panel">
+    <h3>{offer ? "Edit offer draft" : "New offer"}</h3>
+    <form className="work-form" onSubmit={submit}>
+      <fieldset>
+        <legend>Listing</legend>
+        <div className="work-fields">
+          <label>Offer type<select value={type} disabled={Boolean(offer)} onChange={event => {
+            const next = event.target.value as OfferType;
+            setType(next);
+            if (next !== "voyage_leg") setMode("commercial_charter");
+            if (next === "bareboat") setCredential("");
+          }}>
+            {Object.entries(offerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>Legal mode<select value={mode} disabled={!isLeg || Boolean(offer?.published_at)}
+            onChange={event => setMode(event.target.value as LegalMode)}>
+            {isLeg && <option value="co_navigation">Mode A · Co-navigation</option>}
+            <option value="commercial_charter">Mode B · Commercial charter</option>
+          </select></label>
+          <label>Offer title<input name="title" required maxLength={512} defaultValue={offer?.title} /></label>
+          <label>Description<textarea name="description" defaultValue={offer?.description ?? ""} rows={2} /></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{isLeg ? "Itinerary" : "Location"}</legend>
+        <div className="work-fields">
+          {isLeg && <>
+            <label>Voyage<select required value={voyageId} onChange={event => { setVoyage(event.target.value); setLeg(""); }}>
+              <option value="">Choose a voyage</option>
+              {voyages.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select></label>
+            {availableLegs.length > 0 && <label>Scheduled leg<select value={legId} onChange={event => setLeg(event.target.value)}>
+              <option value="">Enter ports manually</option>
+              {availableLegs.map(item => <option key={item.id} value={item.id}>
+                {portName(item.origin_port_id)} → {portName(item.dest_port_id)}
+              </option>)}
+            </select></label>}
+          </>}
+          {leg ? <p>{portName(leg.origin_port_id)} → {portName(leg.dest_port_id)}</p> : <>
+            <label>{isLeg ? "Departure port" : "Home port"}<select name="origin" required={isLeg} defaultValue={offer?.origin_port_id ?? ""}>
+              <option value="">Choose a port</option>
+              {ports.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}
+            </select></label>
+            {isLeg && <label>Arrival port<select name="destination" required defaultValue={offer?.dest_port_id ?? ""}>
+              <option value="">Choose a port</option>
+              {ports.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}
+            </select></label>}
+          </>}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{modeA ? "Cost sharing" : "Commercial price"}</legend>
+        <div className="work-fields">
+          <label>{modeA ? "Participation amount (EUR cents)" : "Base price (EUR cents)"}
+            <input name="amount" type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={1} required
+              defaultValue={offer?.base_amount_cents} />
+          </label>
+          {modeA ? <>
+            <label>Daily cap per person (EUR cents)<input name="cap" required type="number" min={1}
+              max={Number.MAX_SAFE_INTEGER} step={1} defaultValue={offer?.daily_cost_cap_per_person_cents ?? undefined} /></label>
+            <label className="work-check"><input name="share" required type="checkbox" defaultChecked={offer?.skipper_equal_share} />
+              The skipper pays an equal share</label>
+            <label className="work-check"><input name="zeroProfit" required type="checkbox" defaultChecked={offer?.zero_profit_acknowledged} />
+              Participation covers shared costs with zero profit</label>
+            <p className="meta">Mode A excludes deposits and commercial invoices. For an unscheduled leg, the participation amount is limited to one daily cap.</p>
+          </> : <label>Deposit (EUR cents, optional)<input name="deposit" type="number" min={0}
+            max={Number.MAX_SAFE_INTEGER} step={1} defaultValue={offer?.deposit_amount_cents ?? undefined} /></label>}
+        </div>
+      </fieldset>
+      {!modeA && <fieldset>
+        <legend>Commercial compliance</legend>
+        <div className="work-fields">
+          <label>Vessel<select value={selectedVessel} onChange={event => { setVessel(event.target.value); setPolicy(""); }}>
+            <option value="">Choose a vessel</option>
+            {vessels.map(item => <option key={item.id} value={item.id}>
+              {item.name} · {item.nuc_verified ? "NUC verified" : "NUC pending"}
+            </option>)}
+          </select></label>
+          {type !== "bareboat" && <label>Professional skipper credential<select value={selectedCredential}
+            onChange={event => setCredential(event.target.value)}>
+            <option value="">Choose a credential</option>
+            {credentials.map(item => <option key={item.id} value={item.id}>
+              {credentialLabels[item.credential_type]} · {item.reference_number} · {currentCredential(item, today) ? "Current" : "Unverified or outside validity"}
+            </option>)}
+          </select></label>}
+          <label>Passenger liability insurance<select value={selectedPolicy} onChange={event => setPolicy(event.target.value)}>
+            <option value="">Choose a policy</option>
+            {vesselPolicies.map(item => <option key={item.id} value={item.id}>
+              {item.provider} · {item.policy_number} · {currentPolicy(item, today) ? "Active" : "Unverified or outside validity"}
+            </option>)}
+          </select></label>
+        </div>
+        {blockers.length > 0 && <div className="compliance-blockers" aria-live="polite">
+          <strong>Before you can publish</strong>
+          <ul>{blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>
+          <button type="button" className="secondary" onClick={onFleet}>Manage compliance evidence</button>
+        </div>}
+      </fieldset>}
+      <div className="actions">
+        <button type="submit" value="draft" className="secondary" disabled={busy}>Save draft</button>
+        <button type="submit" value="publish" disabled={busy}>Publish offer</button>
+      </div>
+      {saved && <p role="status">Draft saved privately.</p>}
+      {alert && <p role="alert" className="error">{alert}</p>}
+    </form>
+  </section>;
+}
+
+export function PublishWizard({ api, ports, voyages, onPublished, onChange, onFleet }: {
+  api: AccountApi;
+  ports: Port[];
+  voyages: Voyage[];
+  onPublished: (offer: Offer) => void;
+  onChange: () => void;
+  onFleet: () => void;
+}) {
+  const load = useCallback(async (signal: AbortSignal) => {
+    const [offers, vessels, credentials, policies] = await Promise.all([
+      api.offers(signal), api.vessels.list(signal), api.availableCredentials(signal), api.policies.list(signal),
+    ]);
+    return { offers, vessels, credentials, policies };
+  }, [api]);
+  const { data, reload, loading, error } = useWorkspaceData(load);
+  const [selection, setSelection] = useState<Offer | null>(null);
+  const [editorVersion, setEditorVersion] = useState(0);
+
+  function open(offer: Offer | null) {
+    setSelection(offer);
+    setEditorVersion(version => version + 1);
+  }
+
+  return <div className="publish-layout">
+    <aside className="work-panel" aria-label="Your offers">
+      <h3>Your offers</h3>
+      <button className="secondary" onClick={() => open(null)}>New offer</button>
+      {loading && <p role="status">Loading your offers and fleet…</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {error && <button className="secondary" onClick={reload}>Retry offers</button>}
+      <ul className="work-list offer-drafts">
+        {data?.offers.map(offer => <li key={offer.id}>
+          <button className="secondary" onClick={() => open(offer)} aria-pressed={offer.id === selection?.id}>
+            {offer.title} <span className="meta">{offer.is_active ? "Published" : offer.published_at ? "Unpublished" : "Draft"}</span>
+          </button>
+        </li>)}
+      </ul>
+    </aside>
+    {data && <OfferEditor key={editorVersion} api={api} offer={selection} ports={ports} voyages={voyages}
+      vessels={data.vessels} credentials={data.credentials} policies={data.policies} onFleet={onFleet}
+      onSaved={offer => { setSelection(offer); reload(); onChange(); }} onPublished={onPublished} />}
+  </div>;
+}

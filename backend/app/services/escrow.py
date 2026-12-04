@@ -4,6 +4,7 @@ from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
 from app.money import eur_to_cents
 from app.services.pricing import compute_price_breakdown_from_cents
+from app.services.validation import OfferValidationError
 from app.time_utils import utc_now
 from sqlalchemy.orm import Session
 
@@ -44,7 +45,7 @@ def _reserve_berths(db: Session, offer_id: str, berths_reserved: int) -> None:
     offer = db.query(Offer).filter(Offer.id == offer_id).first()
     if not offer or not offer.voyage_leg_id:
         return
-    leg = db.get(VoyageLeg, offer.voyage_leg_id)
+    leg = db.get(VoyageLeg, offer.voyage_leg_id, with_for_update=True)
     if leg is None:
         return
     if leg.berths_left < berths_reserved:
@@ -63,19 +64,26 @@ def create_booking_with_escrow(
     base_amount_cents: int | None = None,
     capture_trigger: CaptureTrigger = CaptureTrigger.leg_departure,
     berths_reserved: int = 1,
+    booking_status: BookingStatus = BookingStatus.confirmed,
+    guest_user_id: str | None = None,
+    instant_book: bool = False,
 ) -> tuple[Booking, EscrowAuthorization]:
     if base_amount_cents is None:
         if base_amount_eur is None:
             raise ValueError("base_amount_eur or base_amount_cents is required")
         base_amount_cents = eur_to_cents(base_amount_eur)
 
-    _reserve_berths(db, offer_id, berths_reserved)
     breakdown = compute_price_breakdown_from_cents(db, base_amount_cents)
+    if breakdown.total_amount_cents > 2**63 - 1:
+        raise OfferValidationError("Booking total exceeds the supported cents range.")
+    _reserve_berths(db, offer_id, berths_reserved)
     booking = Booking(
         id=booking_id,
         offer_id=offer_id,
         guest_name=guest_name,
-        status=BookingStatus.confirmed,
+        guest_user_id=guest_user_id,
+        instant_book=instant_book,
+        status=booking_status,
     )
     escrow = EscrowAuthorization(
         id=f"esc_{booking_id}",
@@ -96,6 +104,8 @@ def on_leg_departure(db: Session, escrow_id: str) -> EscrowAuthorization:
     escrow = db.query(EscrowAuthorization).filter(EscrowAuthorization.id == escrow_id).first()
     if not escrow:
         raise EscrowTransitionError("Escrow not found")
+    if escrow.booking.status != BookingStatus.confirmed:
+        raise EscrowTransitionError("Booking must be confirmed before capture.")
     if escrow.capture_trigger not in (CaptureTrigger.leg_departure, CaptureTrigger.checkin):
         raise EscrowTransitionError("Capture trigger is not leg_departure")
     _transition(escrow, EscrowStatus.capture_pending)
@@ -110,6 +120,8 @@ def on_leg_arrival(db: Session, escrow_id: str) -> EscrowAuthorization:
     escrow = db.query(EscrowAuthorization).filter(EscrowAuthorization.id == escrow_id).first()
     if not escrow:
         raise EscrowTransitionError("Escrow not found")
+    if escrow.booking.status != BookingStatus.confirmed:
+        raise EscrowTransitionError("Booking must be confirmed before capture.")
     if escrow.capture_trigger != CaptureTrigger.leg_arrival:
         raise EscrowTransitionError("Capture trigger is not leg_arrival")
     if escrow.status == EscrowStatus.authorized:

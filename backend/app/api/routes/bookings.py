@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.deps import CurrentUser, OptionalUser
 from app.database import get_db
-from app.models.enums import CaptureTrigger
+from app.models.booking import Booking
+from app.models.enums import BookingStatus, CaptureTrigger, LegalMode
 from app.models.offer import Offer
 from app.schemas.common import BookingOut, EscrowOut, PriceBreakdownOut
 from app.services.escrow import (
@@ -16,16 +18,24 @@ from app.services.escrow import (
     on_leg_departure,
     release_after_payout_window,
 )
-from app.services.pricing import compute_price_breakdown
-from app.services.validation import assert_offer_valid
+from app.services.offers import may_manage_offer
+from app.services.pricing import compute_price_breakdown_from_cents
+from app.services.validation import (
+    OfferValidationError,
+    assert_offer_itinerary,
+    assert_offer_valid,
+    commercial_evidence,
+    instant_book_eligible,
+)
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
 
 class CreateBookingIn(BaseModel):
     offer_id: str
-    guest_name: str = Field(..., min_length=1)
+    guest_name: str | None = Field(None, min_length=1, max_length=256)
     capture_trigger: CaptureTrigger = CaptureTrigger.leg_departure
+    instant_book: bool = False
     berths_reserved: int = Field(default=1, ge=1)
 
 
@@ -36,14 +46,26 @@ class CreateBookingOut(BaseModel):
 
 
 @router.post("", response_model=CreateBookingOut)
-def create_booking(body: CreateBookingIn, db: Session = Depends(get_db)):
-    offer = db.query(Offer).filter(Offer.id == body.offer_id).first()
-    if not offer:
+def create_booking(body: CreateBookingIn, user: OptionalUser, db: Session = Depends(get_db)):
+    offer = db.get(Offer, body.offer_id, with_for_update=True)
+    if not offer or not offer.is_active:
         raise HTTPException(status_code=404, detail="Offer not found")
-    try:
-        assert_offer_valid(offer)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+    if body.instant_book:
+        if user is None:
+            raise HTTPException(status_code=401, detail="Sign in to use Instant Book")
+        if not instant_book_eligible(db, user):
+            raise HTTPException(
+                status_code=403,
+                detail="Instant Book requires verified identity and a verified nautical CV",
+            )
+    guest_name = (
+        user.full_name
+        if body.instant_book and user is not None
+        else (body.guest_name or "").strip()
+    )
+    if not guest_name:
+        raise HTTPException(status_code=422, detail="Guest name is required for a booking request")
+    _assert_bookable(db, offer)
 
     booking_id = f"bkg_{uuid.uuid4().hex[:12]}"
     try:
@@ -51,14 +73,19 @@ def create_booking(body: CreateBookingIn, db: Session = Depends(get_db)):
             db,
             booking_id=booking_id,
             offer_id=offer.id,
-            guest_name=body.guest_name,
-            base_amount_eur=offer.base_amount_eur,
+            guest_name=guest_name,
+            guest_user_id=user.id if user is not None else None,
+            instant_book=body.instant_book,
+            base_amount_cents=offer.base_amount_cents,
+            booking_status=BookingStatus.confirmed if body.instant_book else BookingStatus.pending,
             capture_trigger=body.capture_trigger,
             berths_reserved=body.berths_reserved,
         )
     except BerthCapacityError as e:
         raise HTTPException(status_code=409, detail=e.message) from e
-    bd = compute_price_breakdown(db, offer.base_amount_eur)
+    except OfferValidationError as e:
+        raise HTTPException(status_code=422, detail=e.message) from e
+    bd = compute_price_breakdown_from_cents(db, offer.base_amount_cents)
     return CreateBookingOut(
         booking=BookingOut.model_validate(booking),
         escrow=EscrowOut(
@@ -70,6 +97,37 @@ def create_booking(body: CreateBookingIn, db: Session = Depends(get_db)):
         ),
         pricing=PriceBreakdownOut(**bd.as_dict()),
     )
+
+
+def _assert_bookable(db: Session, offer: Offer) -> None:
+    try:
+        assert_offer_valid(offer)
+        if offer.owner_id is not None:
+            assert_offer_itinerary(db, offer)
+            if offer.legal_mode == LegalMode.commercial_charter:
+                errors, *_ = commercial_evidence(db, offer, lock=True)
+                if errors:
+                    raise OfferValidationError(" ".join(errors))
+    except OfferValidationError as exc:
+        raise HTTPException(status_code=409, detail=exc.message) from exc
+
+
+@router.post("/{booking_id}/confirm", response_model=BookingOut)
+def confirm_booking(booking_id: str, user: CurrentUser, db: Session = Depends(get_db)):
+    booking = db.get(Booking, booking_id, with_for_update=True)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    offer = db.get(Offer, booking.offer_id, with_for_update=True)
+    if offer is None or not may_manage_offer(offer, user):
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if booking.status == BookingStatus.confirmed:
+        return booking
+    if booking.status != BookingStatus.pending or not offer.is_active:
+        raise HTTPException(status_code=409, detail="Booking request cannot be confirmed")
+    _assert_bookable(db, offer)
+    booking.status = BookingStatus.confirmed
+    db.commit()
+    return booking
 
 
 @router.post("/escrow/{escrow_id}/departure", response_model=EscrowOut)

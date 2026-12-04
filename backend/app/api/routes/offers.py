@@ -1,92 +1,120 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from typing import Annotated
 
-from app.database import get_db
-from app.models.enums import LegalMode, OfferType
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+
+from app.api.deps import DbSession, OptionalUser, require_roles
+from app.models.enums import LegalMode, OfferType, UserRole
 from app.models.offer import Offer
+from app.models.user import User
 from app.schemas.common import OfferCreate, OfferOut, OfferUpdate
-from app.services.offers import LegalModeImmutableError, create_offer, update_offer
-from app.services.validation import OfferValidationError, validate_offer_compliance
+from app.services.offers import (
+    LegalModeImmutableError,
+    create_offer,
+    may_manage_offer,
+    publish_offer,
+    update_offer,
+)
+from app.services.validation import (
+    OfferValidationError,
+    commercial_evidence,
+    validate_offer_compliance,
+)
 
 router = APIRouter(prefix="/offers", tags=["offers"])
+Publisher = Annotated[
+    User, Depends(require_roles(UserRole.captain, UserRole.owner, UserRole.admin))
+]
 
 
 @router.get("", response_model=list[OfferOut])
 def list_offers(
-    db: Session = Depends(get_db),
+    db: DbSession,
+    user: OptionalUser,
     offer_type: OfferType | None = None,
     legal_mode: LegalMode | None = None,
     active_only: bool = True,
 ):
-    q = db.query(Offer)
-    if active_only:
-        q = q.filter(Offer.is_active.is_(True))
+    query = select(Offer)
+    if active_only or user is None:
+        query = query.where(Offer.is_active.is_(True))
+    elif user.role != UserRole.admin:
+        query = query.where(or_(Offer.is_active.is_(True), Offer.owner_id == user.id))
     if offer_type:
-        q = q.filter(Offer.offer_type == offer_type)
+        query = query.where(Offer.offer_type == offer_type)
     if legal_mode:
-        q = q.filter(Offer.legal_mode == legal_mode)
-    return q.order_by(Offer.title).all()
+        query = query.where(Offer.legal_mode == legal_mode)
+    return db.scalars(query.order_by(Offer.title)).all()
+
+
+@router.get("/mine", response_model=list[OfferOut])
+def my_offers(db: DbSession, user: Publisher):
+    return db.scalars(
+        select(Offer).where(Offer.owner_id == user.id).order_by(Offer.created_at.desc())
+    ).all()
 
 
 @router.post("", response_model=OfferOut, status_code=status.HTTP_201_CREATED)
-def post_offer(body: OfferCreate, db: Session = Depends(get_db)):
+def post_offer(body: OfferCreate, db: DbSession, user: Publisher):
     try:
-        return create_offer(db, body.model_dump())
+        return create_offer(db, {**body.model_dump(exclude_unset=True), "id": body.id}, actor=user)
     except OfferValidationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=exc.message,
-        ) from exc
+        raise HTTPException(status_code=422, detail=exc.message) from exc
     except IntegrityError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Offer violates database compliance constraints.",
-        ) from exc
+        raise HTTPException(status_code=422, detail="Offer violates database constraints.") from exc
 
 
 @router.patch("/{offer_id}", response_model=OfferOut)
-def patch_offer(offer_id: str, body: OfferUpdate, db: Session = Depends(get_db)):
+def patch_offer(offer_id: str, body: OfferUpdate, db: DbSession, user: Publisher):
     patch = body.model_dump(exclude_unset=True)
     if not patch:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="No fields to update",
-        )
-
+        raise HTTPException(status_code=422, detail="No fields to update")
     try:
-        return update_offer(db, offer_id, patch)
+        return update_offer(db, offer_id, patch, actor=user)
     except KeyError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Offer not found",
-        ) from None
+        raise HTTPException(status_code=404, detail="Offer not found") from None
     except LegalModeImmutableError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except OfferValidationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=exc.message,
-        ) from exc
+        raise HTTPException(status_code=422, detail=exc.message) from exc
     except IntegrityError as exc:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Update rejected by database constraints.",
+            status_code=409, detail="Update rejected by database constraints."
         ) from exc
 
 
-@router.get("/{offer_id}", response_model=OfferOut)
-def get_offer(offer_id: str, db: Session = Depends(get_db)):
-    offer = db.query(Offer).filter(Offer.id == offer_id).first()
-    if not offer:
+@router.post("/{offer_id}/publish", response_model=OfferOut)
+def publish(offer_id: str, db: DbSession, user: Publisher):
+    try:
+        return publish_offer(db, offer_id, actor=user)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Offer not found") from None
+    except OfferValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.message) from exc
+    except IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail="Publication rejected by database constraints."
+        ) from exc
+
+
+def _visible_offer(db: DbSession, user: OptionalUser, offer_id: str) -> Offer:
+    offer = db.get(Offer, offer_id)
+    if offer is None or not (offer.is_active or may_manage_offer(offer, user)):
         raise HTTPException(status_code=404, detail="Offer not found")
     return offer
 
 
+@router.get("/{offer_id}", response_model=OfferOut)
+def get_offer(offer_id: str, db: DbSession, user: OptionalUser):
+    return _visible_offer(db, user, offer_id)
+
+
 @router.get("/{offer_id}/compliance")
-def offer_compliance(offer_id: str, db: Session = Depends(get_db)):
-    offer = db.query(Offer).filter(Offer.id == offer_id).first()
-    if not offer:
-        raise HTTPException(status_code=404, detail="Offer not found")
-    errors = validate_offer_compliance(offer)
-    return {"valid": len(errors) == 0, "errors": errors}
+def offer_compliance(offer_id: str, db: DbSession, user: OptionalUser):
+    offer = _visible_offer(db, user, offer_id)
+    documentary = offer.legal_mode == LegalMode.commercial_charter and offer.owner_id is not None
+    errors = validate_offer_compliance(offer, require_declarations=not documentary)
+    if documentary:
+        errors.extend(commercial_evidence(db, offer)[0])
+    return {"valid": not errors, "errors": errors}

@@ -11,6 +11,7 @@ import {
   type Offer,
   type VoyageLeg,
 } from "./api";
+import { AccountWorkspace } from "./components/AccountWorkspace";
 import { BerryShowcase } from "./components/BerryShowcase";
 import { OfferCard } from "./components/OfferCard";
 import { OfferDetails, StructuralCheck } from "./components/OfferDetails";
@@ -81,6 +82,7 @@ const emptyLegs: VoyageLeg[] = [];
 export default function App() {
   const [location, setLocation] = useState(() => readLocation(window.location.search));
   const [draft, setDraft] = useState(location.filters);
+  const [accountOpen, setAccountOpen] = useState(false);
   const currentLocation = useRef(location);
   const { filters, view, offerId } = location;
   const detailsRef = useRef<HTMLElement>(null);
@@ -91,6 +93,7 @@ export default function App() {
       currentLocation.current = next;
       setLocation(next);
       setDraft(next.filters);
+      setAccountOpen(false);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -192,14 +195,21 @@ export default function App() {
           <p>Worldwide maritime marketplace</p>
         </div>
         <nav aria-label="Main navigation" className="actions">
-          <button className={view === "explore" ? "" : "secondary"} type="button" aria-current={view === "explore" ? "page" : undefined}
-            onClick={() => navigate({ view: "explore", legId: null, offerId: null })}>Explore</button>
-          <button className={view === "berry" ? "" : "secondary"} type="button" aria-current={view === "berry" ? "page" : undefined}
-            onClick={() => navigate({ view: "berry", legId: null, offerId: null })}>Berry-Mappemonde</button>
+          <button className={!accountOpen && view === "explore" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "explore" ? "page" : undefined}
+            onClick={() => { setAccountOpen(false); navigate({ view: "explore", legId: null, offerId: null }); }}>Explore</button>
+          <button className={!accountOpen && view === "berry" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "berry" ? "page" : undefined}
+            onClick={() => { setAccountOpen(false); navigate({ view: "berry", legId: null, offerId: null }); }}>Berry-Mappemonde</button>
+          <button className={accountOpen ? "" : "secondary"} aria-current={accountOpen ? "page" : undefined}
+            type="button" onClick={() => setAccountOpen(true)}>Account</button>
         </nav>
       </header>
 
-      <main className="layout">
+      {accountOpen ? <AccountWorkspace ports={ports.data ?? []} voyages={voyages.data ?? []}
+        onChange={() => { offers.retry(); voyages.retry(); stats.retry(); detail.retry(); }}
+        onPublished={offer => {
+          setAccountOpen(false);
+          navigate({ view: "explore", offerId: offer.id, legId: null });
+        }} /> : <main className="layout">
         <aside className="sidebar" aria-label="Marketplace">
           {view === "explore" && offerDetails}
           {view === "explore" ? (
@@ -256,7 +266,7 @@ export default function App() {
         <MapView ports={portsById} offers={mapOffers} selectedOfferId={offerId}
           selectedOriginId={originId ?? null} showcaseLegs={showcaseLegs} activeLegId={activeLegId}
           onSelectLeg={selectLeg} onSelectOffer={selectOffer} />
-      </main>
+      </main>}
     </div>
   );
 }

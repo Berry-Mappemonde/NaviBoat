@@ -30,10 +30,17 @@ class Offer(Base):
     base_amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
 
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True)
+    vessel_id: Mapped[str | None] = mapped_column(ForeignKey("vessels.id"))
+    skipper_credential_id: Mapped[str | None] = mapped_column(ForeignKey("skipper_credentials.id"))
+    insurance_policy_id: Mapped[str | None] = mapped_column(ForeignKey("insurance_policies.id"))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     # Mode A — co-navigation
     daily_cost_cap_per_person_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     zero_profit_acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
     skipper_equal_share: Mapped[bool] = mapped_column(Boolean, default=False)
+    commercial_invoice_requested: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Mode B — commercial
     nuc_flag: Mapped[bool | None] = mapped_column(Boolean, nullable=True)

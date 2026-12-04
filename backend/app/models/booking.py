@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -15,6 +15,8 @@ class Booking(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     offer_id: Mapped[str] = mapped_column(ForeignKey("offers.id"), nullable=False, index=True)
     guest_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    guest_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True)
+    instant_book: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     status: Mapped[BookingStatus] = mapped_column(default=BookingStatus.pending)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 

@@ -1,4 +1,4 @@
-import type { LegalMode, OfferType } from "./api";
+import type { CredentialType, EvidenceKind, LegalMode, OfferType } from "./api";
 
 export const offerTypeLabels: Record<OfferType, string> = {
   bareboat: "Bareboat",
@@ -44,3 +44,17 @@ export function formatDate(source: string | null) {
 export function formatCount(value: number | null) {
   return value == null ? "Unknown" : value.toLocaleString("en-GB");
 }
+
+export const credentialLabels: Record<CredentialType, string> = {
+  capitaine_200: "Capitaine 200",
+  bacpn: "BACPN",
+  titre_etranger: "Recognized foreign title",
+};
+
+export const evidenceLabels: Record<EvidenceKind, string> = {
+  vessel_nuc: "Vessel NUC",
+  skipper_license: "Skipper licence",
+  passenger_liability: "Passenger liability insurance",
+  identity: "Identity",
+  nautical_cv: "Nautical CV",
+};

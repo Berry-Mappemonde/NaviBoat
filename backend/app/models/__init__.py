@@ -1,5 +1,13 @@
 from app.models.audit import AuditLog
 from app.models.booking import Booking, EscrowAuthorization
+from app.models.compliance import (
+    CredentialGrant,
+    Document,
+    InsurancePolicy,
+    NauticalCV,
+    SkipperCredential,
+    Vessel,
+)
 from app.models.geo import Eez, GeoIngestRun, Mpa, PortEez, PortMpa
 from app.models.offer import CostShareLedger, Offer
 from app.models.port import Port
@@ -21,6 +29,12 @@ __all__ = [
     "PortMpa",
     "TariffConfig",
     "User",
+    "CredentialGrant",
+    "Document",
+    "InsurancePolicy",
+    "NauticalCV",
+    "SkipperCredential",
+    "Vessel",
     "Voyage",
     "VoyageLeg",
 ]
