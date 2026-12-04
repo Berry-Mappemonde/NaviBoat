@@ -5,7 +5,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -24,6 +33,8 @@ class Mpa(Base):
     source_version: Mapped[str] = mapped_column(String(64), nullable=False)
     geom: Mapped[Any] = mapped_column(WktGeometry("MULTIPOLYGON", srid=4326), nullable=False)
     properties_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    is_public: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     port_links: Mapped[list[PortMpa]] = relationship(back_populates="mpa")
 
@@ -87,6 +98,7 @@ class GeoIngestRun(Base):
         DateTime(timezone=True), nullable=False, default=utc_now
     )
     strict_mode: Mapped[bool] = mapped_column(default=False)
+    is_public: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 if TYPE_CHECKING:

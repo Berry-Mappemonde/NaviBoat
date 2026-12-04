@@ -5,15 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.ingest.blue_intelligence.config import expectations_for_mode
+from app.ingest.blue_intelligence.config import EntityKind, expectations_for_mode
 from app.ingest.blue_intelligence.intersections import recompute_port_eez, recompute_port_mpa
 from app.ingest.blue_intelligence.loader import (
     upsert_eez_geojson,
     upsert_marina_geojson,
     upsert_mpa_geojson,
+    upsert_port_geojson,
 )
 from app.models.geo import Eez, Mpa
 from app.models.port import Port
@@ -26,6 +27,7 @@ class IngestCountMismatchError(RuntimeError):
 @dataclass
 class IngestPaths:
     marinas: Path | None = None
+    ports_of_entry: Path | None = None
     mpas: Path | None = None
     eezs: Path | None = None
 
@@ -40,9 +42,13 @@ class IngestResult:
 
 
 def _assert_strict_counts(session: Session, expectations) -> None:
-    marina_q = select(func.count()).select_from(Port).where(Port.is_marina.is_(True))
+    marina_q = (
+        select(func.count())
+        .select_from(Port)
+        .where(Port.is_marina.is_(True), Port.source_id.is_not(None))
+    )
     marina_count = session.scalar(marina_q)
-    mpa_count = session.scalar(select(func.count()).select_from(Mpa))
+    mpa_count = session.scalar(select(func.count()).select_from(Mpa).where(Mpa.is_public.is_(True)))
     eez_count = session.scalar(select(func.count()).select_from(Eez))
     errors: list[str] = []
     if marina_count != expectations.marinas:
@@ -67,30 +73,50 @@ def run_ingest(
     """Load GeoJSON layers, optionally enforce reference counts, rebuild spatial links."""
     expectations = expectations_for_mode(strict=strict, sample=sample)
 
-    if paths.mpas:
-        upsert_mpa_geojson(session, paths.mpas, source_version=source_version, strict_mode=strict)
-    if paths.eezs:
-        upsert_eez_geojson(session, paths.eezs, source_version=source_version, strict_mode=strict)
-    if paths.marinas:
-        upsert_marina_geojson(
-            session, paths.marinas, source_version=source_version, strict_mode=strict
-        )
-
-    session.commit()
-
-    if expectations:
-        _assert_strict_counts(session, expectations)
-
     port_mpa_links = 0
     port_eez_links = 0
-    if recompute_links:
-        port_mpa_links = recompute_port_mpa(session)
-        port_eez_links = recompute_port_eez(session)
+    try:
+        if session.get_bind().dialect.name == "postgresql":
+            session.execute(text("SELECT pg_advisory_xact_lock(964201488)"))
+        if paths.mpas:
+            upsert_mpa_geojson(
+                session, paths.mpas, source_version=source_version, strict_mode=strict
+            )
+        if paths.eezs:
+            upsert_eez_geojson(
+                session, paths.eezs, source_version=source_version, strict_mode=strict
+            )
+        if paths.marinas:
+            upsert_marina_geojson(
+                session, paths.marinas, source_version=source_version, strict_mode=strict
+            )
+        if paths.ports_of_entry:
+            upsert_port_geojson(
+                session,
+                paths.ports_of_entry,
+                source_version=source_version,
+                entity_kind=EntityKind.PORTS_OF_ENTRY,
+                strict_mode=strict,
+            )
+        if expectations:
+            _assert_strict_counts(session, expectations)
+        if recompute_links:
+            port_mpa_links = recompute_port_mpa(session)
+            port_eez_links = recompute_port_eez(session)
         session.commit()
+    except Exception:
+        session.rollback()
+        raise
 
-    marina_q = select(func.count()).select_from(Port).where(Port.is_marina.is_(True))
+    marina_q = (
+        select(func.count())
+        .select_from(Port)
+        .where(Port.is_marina.is_(True), Port.source_id.is_not(None))
+    )
     marina_count = session.scalar(marina_q) or 0
-    mpa_count = session.scalar(select(func.count()).select_from(Mpa)) or 0
+    mpa_count = (
+        session.scalar(select(func.count()).select_from(Mpa).where(Mpa.is_public.is_(True))) or 0
+    )
     eez_count = session.scalar(select(func.count()).select_from(Eez)) or 0
 
     return IngestResult(

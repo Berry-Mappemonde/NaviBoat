@@ -1,4 +1,5 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { fetchPortsByIds, searchPorts } from "../api";
 import type {
   AccountApi, Credential, LegalMode, Offer, OfferDraft, OfferType, Policy, Port, Vessel, Voyage,
 } from "../api";
@@ -12,6 +13,65 @@ function currentCredential(credential: Credential | undefined, today: string) {
 function currentPolicy(policy: Policy | undefined, today: string) {
   return policy?.verified_at && policy.passenger_liability_covered &&
     policy.valid_from <= today && policy.valid_until >= today;
+}
+
+function PortPicker({ label, name, initial, ports, required }: {
+  label: string; name: string; initial: string; ports: Port[]; required?: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(initial);
+  const [results, setResults] = useState<{ query: string; ports: Port[] }>();
+  const [chosenPort, setChosenPort] = useState<Port>();
+  const [error, setError] = useState("");
+  const term = query.trim();
+  const known = ports.some(port => port.id === selected) || chosenPort?.id === selected;
+
+  useEffect(() => {
+    if (!selected || known) return;
+    const controller = new AbortController();
+    void fetchPortsByIds([selected], controller.signal).then(
+      ([port]) => { if (!controller.signal.aborted) setChosenPort(port); },
+      () => { /* The existing ID remains selectable if the lookup fails. */ },
+    );
+    return () => controller.abort();
+  }, [known, selected]);
+
+  useEffect(() => {
+    if (!term) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void searchPorts(term, controller.signal).then(
+        matches => {
+          if (!controller.signal.aborted) {
+            setResults({ query: term, ports: matches });
+            setError("");
+          }
+        },
+        error => { if (!controller.signal.aborted) setError(messageFor(error)); },
+      );
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [term]);
+
+  const matches = results?.query === term ? results.ports : [];
+  const options = new Map((term ? matches : ports).map(port => [port.id, port.name]));
+  if (selected) options.set(selected, chosenPort?.id === selected ? chosenPort.name :
+    ports.find(port => port.id === selected)?.name ?? options.get(selected) ?? selected);
+
+  return <div>
+    <label>Search {label.toLowerCase()} by name
+      <input type="search" value={query} onChange={event => { setQuery(event.target.value); setError(""); }} />
+    </label>
+    <label>{label}<select name={name} required={required} value={selected} onChange={event => {
+      setSelected(event.target.value);
+      setChosenPort(matches.find(port => port.id === event.target.value));
+    }}>
+      <option value="">Choose a port</option>
+      {[...options].map(([id, portName]) => <option key={id} value={id}>{portName}</option>)}
+    </select></label>
+    {term && error && <p role="alert">{error}</p>}
+    {term && results?.query === term && !matches.length && <p role="status">No ports found.</p>}
+  </div>;
 }
 
 interface EditorProps {
@@ -169,14 +229,10 @@ function OfferEditor({
             </select></label>}
           </>}
           {leg ? <p>{portName(leg.origin_port_id)} → {portName(leg.dest_port_id)}</p> : <>
-            <label>{isLeg ? "Departure port" : "Home port"}<select name="origin" required={isLeg} defaultValue={offer?.origin_port_id ?? ""}>
-              <option value="">Choose a port</option>
-              {ports.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}
-            </select></label>
-            {isLeg && <label>Arrival port<select name="destination" required defaultValue={offer?.dest_port_id ?? ""}>
-              <option value="">Choose a port</option>
-              {ports.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}
-            </select></label>}
+            <PortPicker label={isLeg ? "Departure port" : "Home port"} name="origin"
+              required={isLeg} initial={offer?.origin_port_id ?? ""} ports={ports} />
+            {isLeg && <PortPicker label="Arrival port" name="destination"
+              required initial={offer?.dest_port_id ?? ""} ports={ports} />}
           </>}
         </div>
       </fieldset>

@@ -1,25 +1,28 @@
-import { useEffect, useMemo } from "react";
-import { MapContainer, Marker, Pane, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { MapContainer, Marker, Pane, Polyline, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { Offer, Port, VoyageLeg } from "./api";
+import type { Offer, Port, VectorLayer, ViewportPort, VoyageLeg } from "./api";
 import { OfferClusters } from "./components/OfferClusters";
+import { useViewportPorts } from "./map/useViewportPorts";
+import { VectorTiles } from "./map/VectorTiles";
 import { legGeometry, portCoordinates, type Coordinates } from "./search";
 
 const worldCenter: Coordinates = [20, 0];
-
-const portIcon = L.divIcon({
-  className: "nb-port-marker",
-  iconSize: [10, 10],
-});
+const portIcon = L.divIcon({ className: "nb-port-marker", iconSize: [22, 22] });
+const marineRegionsAttribution = '<a href="https://www.marineregions.org/">Marine Regions</a> (CC BY 4.0)';
 
 function MapViewport({ points }: { points: Coordinates[] | null }) {
   const map = useMap();
+  const lastTarget = useRef<string>();
   useEffect(() => {
+    const target = points?.join(";") ?? "";
+    if (lastTarget.current === target) return;
+    lastTarget.current = target;
     if (points?.length) {
       map.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 7 });
     } else {
-      map.setView(worldCenter, 2);
+      map.setView(worldCenter, map.getSize().x < 600 ? 1 : 2);
     }
   }, [map, points]);
 
@@ -31,6 +34,37 @@ function MapViewport({ points }: { points: Coordinates[] | null }) {
   return null;
 }
 
+function ViewportMarkers({ onSelectPort }: { onSelectPort: (port: ViewportPort) => void }) {
+  const map = useMap();
+  const { ports, clusters, center, error, retry } = useViewportPorts();
+  const visibleLongitude = (longitude: number) => longitude + 360 * Math.round((center - longitude) / 360);
+
+  return (
+    <>
+      <Pane name="ports" style={{ zIndex: 590 }}>
+        {clusters.map(({ latitude, longitude, count }, index) => {
+          const position: Coordinates = [latitude, visibleLongitude(longitude)];
+          const label = `Zoom to ${count} ${count === 1 ? "port" : "ports"}`;
+          return <Marker key={`${latitude},${longitude},${count},${index}`} position={position} title={label}
+            icon={L.divIcon({ className: "nb-port-cluster", html: String(count), iconSize: [32, 32] })}
+            eventHandlers={{
+              add: event => (event.target as L.Marker).getElement()?.setAttribute("aria-label", label),
+              click: () => map.setView(position, Math.min(map.getZoom() + 2, 8)),
+            }} />;
+        })}
+        {ports.map(port => (
+          <Marker key={port.id} position={[port.latitude, visibleLongitude(port.longitude)]}
+            icon={portIcon} title={port.name} alt={port.name}
+            eventHandlers={{ click: () => onSelectPort(port) }} />
+        ))}
+      </Pane>
+      {error && <div className="map-port-error" role="alert">
+        <span>{error}</span> <button type="button" className="secondary" onClick={retry}>Retry map ports</button>
+      </div>}
+    </>
+  );
+}
+
 interface MapViewProps {
   ports: ReadonlyMap<string, Port>;
   offers: readonly Offer[];
@@ -40,6 +74,8 @@ interface MapViewProps {
   activeLegId: string | null;
   onSelectLeg: (leg: VoyageLeg) => void;
   onSelectOffer: (id: string) => void;
+  onSelectPort: (port: ViewportPort) => void;
+  context: ReactNode;
 }
 
 export function MapView({
@@ -51,11 +87,15 @@ export function MapView({
   activeLegId,
   onSelectLeg,
   onSelectOffer,
+  onSelectPort,
+  context,
 }: MapViewProps) {
-  const portMarkers = useMemo(() => Array.from(ports.values()).flatMap(port => {
-    const position = portCoordinates(port);
-    return position ? [{ position, port }] : [];
-  }), [ports]);
+  const [layers, setLayers] = useState({ mpas: false, eezs: true });
+  const [layerErrors, setLayerErrors] = useState({ mpas: false, eezs: false });
+  const layerError = useCallback((layer: VectorLayer) =>
+    setLayerErrors(previous => ({ ...previous, [layer]: true })), []);
+  const mpaError = useCallback(() => layerError("mpas"), [layerError]);
+  const eezError = useCallback(() => layerError("eezs"), [layerError]);
   const legLines = useMemo(() => legGeometry(showcaseLegs, ports), [showcaseLegs, ports]);
   const focusPoints = useMemo(() => {
     const leg = legLines.find(({ leg }) => leg.id === activeLegId);
@@ -66,37 +106,49 @@ export function MapView({
   }, [activeLegId, selectedOriginId, legLines, ports]);
 
   return (
-    <MapContainer center={worldCenter} zoom={2} maxZoom={19} scrollWheelZoom className="map-pane">
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        maxZoom={19}
-      />
-      <MapViewport points={focusPoints} />
-      {legLines.map(({ leg, points }) => (
-        <Polyline
-          key={leg.id}
-          positions={points}
-          pathOptions={{
-            color: leg.id === activeLegId ? "#7ee0ff" : "#3db8d6",
-            weight: leg.id === activeLegId ? 5 : 3,
-            opacity: 0.85,
-          }}
-          eventHandlers={{ click: () => onSelectLeg(leg) }}
+    <div className="map-panel">
+      <MapContainer center={worldCenter} zoom={2} maxZoom={19} scrollWheelZoom className="map-pane">
+        <TileLayer
+          attribution={`&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>${
+            layers.eezs ? ` · ${marineRegionsAttribution}` : ""}`}
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
         />
-      ))}
-      <Pane name="ports" style={{ zIndex: 590 }}>
-        {portMarkers.map(({ port, position }) => (
-          <Marker key={port.id} position={position} icon={portIcon} title={port.name}>
-            <Popup>
-              <strong>{port.name}</strong>
-              <br />
-              {port.country_code}
-            </Popup>
-          </Marker>
+        <MapViewport points={focusPoints} />
+        {layers.eezs && <VectorTiles layer="eezs" onError={eezError} />}
+        {layers.mpas && <VectorTiles layer="mpas" onError={mpaError} />}
+        {legLines.map(({ leg, points }) => (
+          <Polyline
+            key={leg.id}
+            positions={points}
+            pathOptions={{
+              color: leg.id === activeLegId ? "#7ee0ff" : "#3db8d6",
+              weight: leg.id === activeLegId ? 5 : 3,
+              opacity: 0.85,
+            }}
+            eventHandlers={{ click: () => onSelectLeg(leg) }}
+          />
         ))}
-      </Pane>
-      <OfferClusters offers={offers} ports={ports} selectedOfferId={selectedOfferId} onSelectOffer={onSelectOffer} />
-    </MapContainer>
+        <ViewportMarkers onSelectPort={onSelectPort} />
+        <OfferClusters offers={offers} ports={ports} selectedOfferId={selectedOfferId} onSelectOffer={onSelectOffer} />
+      </MapContainer>
+      <fieldset className="map-layers">
+        <legend>Map layers</legend>
+        {(["mpas", "eezs"] as const).map(layer => (
+          <label key={layer} className={`map-layer-${layer}`}>
+            <input type="checkbox" checked={layers[layer]} onChange={event => {
+              const checked = event.target.checked;
+              setLayers(previous => ({ ...previous, [layer]: checked }));
+              setLayerErrors(previous => ({ ...previous, [layer]: false }));
+            }} />
+            {layer === "mpas" ? "MPAs" : "EEZs"}
+          </label>
+        ))}
+        {(layerErrors.mpas || layerErrors.eezs) && <p role="status">
+          Could not load {layerErrors.mpas && layerErrors.eezs ? "MPA and EEZ" : layerErrors.mpas ? "MPA" : "EEZ"} tiles.
+        </p>}
+      </fieldset>
+      {context}
+    </div>
   );
 }

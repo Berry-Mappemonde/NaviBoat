@@ -5,10 +5,12 @@ import {
   fetchOffer,
   fetchOfferCompliance,
   fetchOffers,
-  fetchPorts,
+  fetchPortContext,
+  fetchPortsByIds,
   fetchPricingCents,
   fetchVoyages,
   type Offer,
+  type ViewportPort,
   type VoyageLeg,
 } from "./api";
 import { AccountWorkspace } from "./components/AccountWorkspace";
@@ -17,7 +19,8 @@ import { OfferCard } from "./components/OfferCard";
 import { OfferDetails, StructuralCheck } from "./components/OfferDetails";
 import { OfferFilters } from "./components/OfferFilters";
 import { PriceBreakdown } from "./components/PriceBreakdown";
-import { formatCount } from "./format";
+import { CatalogCounts } from "./map/CatalogCounts";
+import { PortContextCard } from "./map/PortContextCard";
 import { MapView } from "./MapView";
 import {
   emptyFilters,
@@ -83,6 +86,16 @@ export default function App() {
   const [location, setLocation] = useState(() => readLocation(window.location.search));
   const [draft, setDraft] = useState(location.filters);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [selectedPort, setSelectedPort] = useState<ViewportPort | null>(null);
+  const portTrigger = useRef<HTMLElement | null>(null);
+  const selectPort = useCallback((port: ViewportPort) => {
+    portTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedPort(port);
+  }, []);
+  const closePort = () => {
+    setSelectedPort(null);
+    portTrigger.current?.focus({ preventScroll: true });
+  };
   const currentLocation = useRef(location);
   const { filters, view, offerId } = location;
   const detailsRef = useRef<HTMLElement>(null);
@@ -94,6 +107,7 @@ export default function App() {
       setLocation(next);
       setDraft(next.filters);
       setAccountOpen(false);
+      setSelectedPort(null);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -119,10 +133,12 @@ export default function App() {
   }, [type, mode]);
 
   const offers = useRead(loadOffers);
-  const ports = useRead(fetchPorts);
   const voyages = useRead(fetchVoyages);
   const berry = useRead(view === "berry" ? fetchBerryShowcase : null);
   const stats = useRead(fetchCatalogStats);
+  const portId = selectedPort?.id;
+  const loadPortContext = useCallback((signal: AbortSignal) => fetchPortContext(portId!, signal), [portId]);
+  const portContext = useRead(portId ? loadPortContext : null);
   const loadOffer = useCallback((signal: AbortSignal) => fetchOffer(offerId!, signal), [offerId]);
   const loadCompliance = useCallback((signal: AbortSignal) => fetchOfferCompliance(offerId!, signal), [offerId]);
   const detail = useRead(offerId ? loadOffer : null);
@@ -134,11 +150,18 @@ export default function App() {
     : null, [priceOfferId, base]);
   const price = useRead(loadPrice);
 
-  const portsById = useMemo(() => new Map(ports.data?.map(port => [port.id, port])), [ports.data]);
   const legsById = useMemo(() => indexLegs([
     ...(voyages.data ?? []), ...(berry.data ? [berry.data] : []),
   ]), [voyages.data, berry.data]);
   const catalogue = offers.data ?? emptyOffers;
+  const portKeys = JSON.stringify([...new Set([
+    ...catalogue.flatMap(offer => [offer.origin_port_id, offer.dest_port_id]),
+    ...[...legsById.values()].flatMap(leg => [leg.origin_port_id, leg.dest_port_id]),
+    detail.data?.origin_port_id, detail.data?.dest_port_id,
+  ].filter((id): id is string => Boolean(id)))].sort());
+  const loadPorts = useCallback((signal: AbortSignal) => fetchPortsByIds(JSON.parse(portKeys), signal), [portKeys]);
+  const ports = useRead(loadPorts);
+  const portsById = useMemo(() => new Map(ports.data?.map(port => [port.id, port])), [ports.data]);
   const offersById = useMemo(() => new Map(catalogue.map(offer => [offer.id, offer])), [catalogue]);
   const visibleOffers = useMemo(
     () => filterOffers(catalogue, filters, portsById, legsById),
@@ -200,7 +223,7 @@ export default function App() {
           <button className={!accountOpen && view === "berry" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "berry" ? "page" : undefined}
             onClick={() => { setAccountOpen(false); navigate({ view: "berry", legId: null, offerId: null }); }}>Berry-Mappemonde</button>
           <button className={accountOpen ? "" : "secondary"} aria-current={accountOpen ? "page" : undefined}
-            type="button" onClick={() => setAccountOpen(true)}>Account</button>
+            type="button" onClick={() => { setAccountOpen(true); setSelectedPort(null); }}>Account</button>
         </nav>
       </header>
 
@@ -250,22 +273,17 @@ export default function App() {
           )}
 
           <section className="catalogue meta" aria-label="Map catalogue">
-            {ports.data && <p>Ports loaded on the map · {formatCount(ports.data.length)}</p>}
             <ReadStatus resource="catalogue counts" {...stats} />
-            {stats.data && (
-              <dl>
-                <dt>Blue Intelligence reference catalogue</dt>
-                <dd>{formatCount(stats.data.reference_catalog.marinas)} marinas · {formatCount(stats.data.reference_catalog.mpas)} MPAs · {formatCount(stats.data.reference_catalog.eezs)} EEZs</dd>
-                <dt>Ingested in NaviBoat</dt>
-                <dd>{formatCount(stats.data.ingested_counts.marinas)} marinas · {formatCount(stats.data.ingested_counts.mpas)} MPAs · {formatCount(stats.data.ingested_counts.eezs)} EEZs</dd>
-              </dl>
-            )}
+            {stats.data && <CatalogCounts stats={stats.data} />}
           </section>
         </aside>
 
         <MapView ports={portsById} offers={mapOffers} selectedOfferId={offerId}
           selectedOriginId={originId ?? null} showcaseLegs={showcaseLegs} activeLegId={activeLegId}
-          onSelectLeg={selectLeg} onSelectOffer={selectOffer} />
+          onSelectLeg={selectLeg} onSelectOffer={selectOffer} onSelectPort={selectPort}
+          context={selectedPort && <PortContextCard selected={selectedPort} context={portContext.data}
+            stats={stats.data} status={<ReadStatus resource="port context" {...portContext} />}
+            onClose={closePort} />} />
       </main>}
     </div>
   );

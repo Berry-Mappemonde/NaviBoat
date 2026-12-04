@@ -148,8 +148,54 @@ export function fetchOfferCompliance(id: string, signal?: AbortSignal) {
   return read<OfferCompliance>(`/offers/${encodeURIComponent(id)}/compliance`, "structural check", signal);
 }
 
-export function fetchPorts(signal?: AbortSignal) {
-  return read<Port[]>("/ports?limit=500", "ports", signal);
+export async function fetchPortsByIds(ids: readonly string[], signal?: AbortSignal) {
+  const requests: Promise<Port[]>[] = [];
+  for (let start = 0; start < ids.length; start += 100) {
+    const query = new URLSearchParams();
+    for (const id of ids.slice(start, start + 100)) query.append("ids", id);
+    requests.push(read<Port[]>(`/ports?${query}`, "ports", signal));
+  }
+  return (await Promise.all(requests)).flat();
+}
+
+export function searchPorts(q: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ q, limit: "40" });
+  return read<Port[]>(`/ports?${query}`, "port search", signal);
+}
+
+export type ViewportPort = Pick<Port, "id" | "name" | "latitude" | "longitude">;
+export type PortCluster = Pick<Port, "latitude" | "longitude"> & { count: number };
+export type VectorLayer = "mpas" | "eezs";
+
+interface ViewportPage {
+  clusters: PortCluster[];
+  ports: ViewportPort[];
+  next_cursor: string | null;
+}
+
+export function fetchViewportPorts(bbox: string, zoom: number, after: string | null, signal: AbortSignal) {
+  const query = new URLSearchParams({ bbox, zoom: String(zoom) });
+  if (after) query.set("after", after);
+  return read<ViewportPage>(`/geo/ports?${query}`, "map ports", signal);
+}
+
+interface AreaContext {
+  id: string;
+  name: string;
+  source_id: string;
+  source_version: string;
+  sovereignty: string | null;
+  jurisdiction: string | null;
+}
+
+export interface PortContext {
+  port: Port;
+  mpas: AreaContext[];
+  eezs: AreaContext[];
+}
+
+export function fetchPortContext(id: string, signal?: AbortSignal) {
+  return read<PortContext>(`/geo/ports/${encodeURIComponent(id)}/context`, "port context", signal);
 }
 
 export function fetchBerryShowcase(signal?: AbortSignal) {
