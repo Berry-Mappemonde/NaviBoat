@@ -93,6 +93,26 @@ def test_messages_are_private_and_route_replies_to_the_booked_counterpart(
         )
     ] == [first["id"]]
 
+    offer = {"offer_id": first["offer_id"]}
+    enquiry = _json(client.post(path, json={**offer, "body": "Guest enquiry"}, headers=guest), 201)
+    other_enquiry = _json(
+        client.post(path, json={**offer, "body": "Another enquiry"}, headers=other), 201
+    )
+    assert (
+        _json(client.get(path, params={"limit": 1}, headers=host))[0]["id"] == other_enquiry["id"]
+    )
+    booking = {"booking_id": booking_id}
+    for account in (guest, host):
+        assert [
+            message["id"] for message in _json(client.get(path, params=booking, headers=account))
+        ] == [reply["id"], first["id"]]
+    assert _json(client.get(path, params=booking, headers=other)) == []
+    assert [message["id"] for message in _json(client.get(path, params=offer, headers=guest))] == [
+        enquiry["id"]
+    ]
+    assert _json(client.get(path, params=offer, headers=host)) == []
+    assert client.get(path, params=offer | booking, headers=guest).status_code == 422
+
 
 def test_reviews_require_completion_and_photos_are_private(client, db_session, actors):
     booking, _, leg_id = _booking(db_session, actors, "offer-berry-leg-01")

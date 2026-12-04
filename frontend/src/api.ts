@@ -621,14 +621,15 @@ export interface InboxEntry extends Message {
 }
 
 export const messagePageSize = 50;
-export function fetchMessages(token: string, threadId?: string, beforeId?: number, signal?: AbortSignal) {
-  const query = new URLSearchParams({ limit: String(messagePageSize) });
-  if (threadId) query.set("thread_id", threadId);
+type MessageSelector = MessageContext | { thread_id: string };
+
+export function fetchMessages(token: string, context?: MessageSelector, beforeId?: number, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: String(messagePageSize), ...context });
   if (beforeId) query.set("before_id", String(beforeId));
   return request<InboxEntry[]>(`/messages?${query}`, token, "GET", undefined, signal);
 }
 
-export const sendMessage = (token: string, context: MessageContext | { thread_id: string }, body: string) =>
+export const sendMessage = (token: string, context: MessageSelector, body: string) =>
   request<Message>("/messages", token, "POST", { ...context, body });
 
 export type CheckPhase = "check_in" | "check_out";

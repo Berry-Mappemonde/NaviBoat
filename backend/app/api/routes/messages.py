@@ -50,9 +50,14 @@ def get_messages(
     db: DbSession,
     user: CurrentUser,
     thread_id: ContextId | None = None,
+    offer_id: ContextId | None = None,
+    booking_id: ContextId | None = None,
     before_id: Annotated[int | None, Query(gt=0)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ):
+    if sum(value is not None for value in (thread_id, offer_id, booking_id)) > 1:
+        raise HTTPException(422, "Choose one conversation, booking, or offer.")
+
     participant = or_(Message.sender_user_id == user.id, Message.recipient_user_id == user.id)
     query = select(Message, Offer.title, User.full_name).join(Offer, Message.offer_id == Offer.id)
     query = query.join(
@@ -64,6 +69,21 @@ def get_messages(
     ).where(participant)
     if thread_id is not None:
         query = query.where(Message.thread_id == thread_id)
+    elif booking_id is not None:
+        query = query.join(Booking, Booking.id == Message.booking_id).where(
+            Booking.id == booking_id,
+            or_(
+                (Booking.guest_user_id == user.id) & (User.id == Offer.owner_id),
+                (Offer.owner_id == user.id) & (User.id == Booking.guest_user_id),
+            ),
+        )
+    elif offer_id is not None:
+        # The offer action opens the caller's enquiry with the host.
+        query = query.where(
+            Message.offer_id == offer_id,
+            Message.booking_id.is_(None),
+            User.id == Offer.owner_id,
+        )
     else:
         # One latest message per conversation for the inbox.
         latest = select(func.max(Message.id)).where(participant).group_by(Message.thread_id)

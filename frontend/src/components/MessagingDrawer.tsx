@@ -20,22 +20,14 @@ function ConversationList({ token, target }: { token: string; target?: Messaging
   const [more, setMore] = useState(false);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const activeThreadId = showInbox ? undefined : threadId ?? rows[0]?.thread_id;
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchMessages(token, showInbox ? undefined : threadId, undefined, controller.signal).then(
+    const context = threadId ? { thread_id: threadId } : target?.context;
+    void fetchMessages(token, showInbox ? undefined : context, undefined, controller.signal).then(
       entries => {
         if (controller.signal.aborted) return;
-        if (!showInbox && !threadId && target) {
-          const { context } = target;
-          const existing = entries.find(entry => "booking_id" in context
-            ? entry.booking_id === context.booking_id
-            : entry.booking_id === null && entry.offer_id === context.offer_id);
-          if (existing) {
-            setThreadId(existing.thread_id);
-            return;
-          }
-        }
         setRows(entries);
         setMore(entries.length === messagePageSize);
         setLoading(false);
@@ -65,7 +57,7 @@ function ConversationList({ token, target }: { token: string; target?: Messaging
     setPaging(true);
     setError("");
     try {
-      const page = await fetchMessages(token, showInbox ? undefined : threadId, lastRow.id);
+      const page = await fetchMessages(token, activeThreadId ? { thread_id: activeThreadId } : undefined, lastRow.id);
       setOlder(prev => [...prev, ...page]);
       setMore(page.length === messagePageSize);
     } catch (reason) {
@@ -77,14 +69,14 @@ function ConversationList({ token, target }: { token: string; target?: Messaging
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const context = threadId ? { thread_id: threadId } : target?.context;
+    const context = activeThreadId ? { thread_id: activeThreadId } : target?.context;
     if (!context || !body.trim() || sending) return;
     setSending(true);
     setError("");
     try {
       const result = await sendMessage(token, context, body);
       setBody("");
-      if (threadId !== result.thread_id) showThread(result.thread_id);
+      if (activeThreadId !== result.thread_id) showThread(result.thread_id);
       else {
         setOlder([]);
         setRevision(value => value + 1);
@@ -98,7 +90,7 @@ function ConversationList({ token, target }: { token: string; target?: Messaging
 
   const entries = [...rows, ...older];
   const canCompose = !showInbox && Boolean(threadId || target);
-  const showHistory = !showInbox && Boolean(threadId);
+  const showHistory = Boolean(activeThreadId);
   return (
     <>
       <div className="actions">
