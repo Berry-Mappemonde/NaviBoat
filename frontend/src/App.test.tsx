@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import App from "./App";
 import type { Offer } from "./api";
-import { bareboat, berry, legOffer, ports, price, stats } from "./test/fixtures";
+import { bareboat, berry, leg, legOffer, ports, price, stats } from "./test/fixtures";
 
 vi.mock("./MapView", () => ({
   MapView: ({ offers, onSelectOffer }: { offers: Offer[]; onSelectOffer: (id: string) => void }) =>
@@ -29,6 +29,9 @@ function reply(input: RequestInfo | URL) {
       return Response.json([berry]);
     case "/api/voyages/showcase/berry-mappemonde":
       return Response.json(berry);
+    case "/api/voyages/voyage-berry/legs/0":
+      return Response.json({ ...leg, weather_window: null, formalities: "Contact the port",
+        mpa_eez_alerts: null, degraded: true, degraded_reason: "Serving partner snapshot" });
     case "/api/offers": {
       const type = searchParams.get("offer_type");
       const mode = searchParams.get("legal_mode");
@@ -75,6 +78,12 @@ it("keeps detail reads independent of catalogue filters when selecting a Berry l
 
   await user.click(screen.getByRole("button", { name: "Berry-Mappemonde" }));
   await user.click(await screen.findByRole("button", { name: /Leg 1 · Cádiz → Lorient/ }));
+  const legDetail = within(await screen.findByRole("region", { name: "Leg detail" }));
+  expect(legDetail.getByText("Contact the port")).toBeVisible();
+  expect(legDetail.getByText("Unavailable from NAVIGUIDE")).toBeVisible();
+  expect(screen.getByText("38,624 nm")).toBeVisible();
+  expect(screen.getByText("123 nm")).toBeVisible();
+  expect(screen.getByText("NAVIGUIDE degraded mode")).toBeVisible();
   expect(await details().findByRole("heading", { name: "Test co-navigation leg" })).toBeVisible();
   expect(await details().findByText("€46.57")).toBeVisible();
   expect(details().getByText("Daily cost cap per person")).toBeVisible();

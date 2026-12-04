@@ -1,6 +1,8 @@
 from datetime import date, datetime
+from typing import Any
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from geoalchemy2 import Geography
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -18,6 +20,8 @@ class Voyage(Base):
     crew_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     planned_route_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    naviguide_state: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
 
     legs: Mapped[list["VoyageLeg"]] = relationship(
         back_populates="voyage", order_by="VoyageLeg.leg_index"
@@ -37,6 +41,14 @@ class VoyageLeg(Base):
     distance_nm: Mapped[float | None] = mapped_column(Float, nullable=True)
     berths_total: Mapped[int] = mapped_column(Integer, default=1)
     berths_left: Mapped[int] = mapped_column(Integer, default=1)
+
+    route: Mapped[Any | None] = mapped_column(
+        Geography("LINESTRING", srid=4326, spatial_index=False).with_variant(Text(), "sqlite")
+    )
+    weather_window_json: Mapped[dict | list | str | None] = mapped_column(JSON(none_as_null=True))
+    formalities_json: Mapped[dict | list | str | None] = mapped_column(JSON(none_as_null=True))
+    mpa_eez_alerts_json: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    source_distance_nm: Mapped[int | None] = mapped_column(Integer)
 
     voyage: Mapped["Voyage"] = relationship(back_populates="legs")
     offer: Mapped["Offer | None"] = relationship(back_populates="voyage_leg", uselist=False)

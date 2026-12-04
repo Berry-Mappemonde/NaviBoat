@@ -62,6 +62,8 @@ export const leg: VoyageLeg = {
   dest_port_id: "arrival",
   offer_id: "offer-leg",
   distance_nm: 900,
+  source_distance_nm: null,
+  route: null,
   departure_at: "2027-05-15T00:25:00+08:00",
   arrival_eta: "2027-05-20T21:00:00-07:00",
   berths_total: 6,
@@ -75,7 +77,13 @@ export const berry: Voyage = {
   total_distance_nm: 38747,
   departure_date: "2027-05-15",
   crew_size: 6,
-  planned_route_note: "Demonstration itinerary",
+  planned_route_note: null,
+  routed_distance_nm: 38624,
+  distance_gap_nm: 123,
+  official_source: "https://berrymappemonde.org",
+  route_source: "NAVIGUIDE snapshot",
+  degraded: true,
+  degraded_reason: "Serving partner snapshot",
   legs: [leg],
 };
 

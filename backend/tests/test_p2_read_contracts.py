@@ -79,11 +79,11 @@ def test_voyage_reads_expose_known_and_unknown_leg_schedules(client):
     showcase_response = client.get("/api/voyages/showcase/berry-mappemonde")
     assert showcase_response.status_code == 200
     showcase = showcase_response.json()
-    assert len(showcase["legs"]) == 10
+    assert len(showcase["legs"]) == 16
     leg = showcase["legs"][0]
     assert leg["id"] == "leg-berry-01"
     assert leg["offer_id"] == "offer-berry-leg-01"
-    assert leg["departure_at"] == "2027-05-15T10:00:00"
+    assert leg["departure_at"] == "2027-05-15T12:00:00"
     assert leg["arrival_eta"] > leg["departure_at"]
     assert (leg["berths_left"], leg["berths_total"]) == (5, 6)
 

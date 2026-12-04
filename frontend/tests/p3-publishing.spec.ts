@@ -77,6 +77,7 @@ test("publish a Mode B cabin", async ({ page, browser }) => {
   await expect(page.getByText("Select an approved, current professional skipper credential.")).toBeVisible();
   await expect(page.getByText("Select approved, active passenger liability insurance for this vessel.")).toBeVisible();
   await page.getByLabel("Offer title").fill(title);
+  await page.getByRole("searchbox", { name: "Search home port by name" }).fill("Brest");
   await page.getByRole("combobox", { name: "Home port", exact: true }).selectOption("port-brest");
   await page.getByLabel("Base price (EUR cents)").fill("40000");
   await page.getByRole("button", { name: "Publish offer", exact: true }).click();

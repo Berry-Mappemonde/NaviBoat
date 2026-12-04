@@ -174,13 +174,14 @@ button.secondary {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  max-height: 200px;
-  overflow: auto;
 }
 
 .leg-item {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  width: 100%;
+  text-align: left;
   gap: 0.5rem;
   font-size: 0.8rem;
   padding: 0.35rem 0.45rem;
@@ -721,3 +722,42 @@ button.secondary {
   bottom: 1.65rem;
   padding: 0.5rem;
 }
+
+.voyage-status {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border: 1px solid #8b7347;
+  border-radius: 0.5rem;
+  background: #352c21;
+  color: #ffe3ad;
+  font-size: 0.85rem;
+}
+
+.voyage-distances {
+  margin: 0.8rem 0;
+}
+
+.voyage-distances div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+}
+
+.voyage-distances dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.voyage-leg-detail {
+  margin: 0.3rem 0 0.75rem;
+  padding: 0.75rem;
+  border-left: 2px solid #3db8d6;
+  background: #102031;
+  overflow-wrap: anywhere;
+}
+
+.voyage-leg-detail dt { font-weight: 600; }
+.voyage-leg-detail dd { margin: 0.25rem 0 0.7rem; }
+.voyage-leg-detail ul { margin: 0.25rem 0; padding-left: 1.15rem; }

@@ -98,10 +98,10 @@ for (const [size, viewport] of Object.entries(dimensions)) {
 
     await page.getByRole("button", { name: "Berry-Mappemonde", exact: true }).click();
     const showcase = page.getByRole("region", { name: "Berry-Mappemonde showcase" });
-    await expect(showcase.getByText(/38,747 nm · 15 May 2027 · Crew of 6/)).toBeVisible();
-    await expect(showcase.getByRole("heading", { name: "Demonstration itinerary" })).toBeVisible();
-    await expect(showcase.getByRole("button")).toHaveCount(10);
-    await expect(showcase.getByRole("button").first()).toContainText("Brest");
+    await expect(showcase.getByText(/15 May 2027 · Crew of 6/)).toBeVisible();
+    await expect(showcase.getByRole("heading", { name: "16 voyage legs" })).toBeVisible();
+    await expect(showcase.getByRole("button")).toHaveCount(16);
+    await expect(showcase.getByRole("button").first()).toContainText("La Rochelle");
     await expect(showcase.getByRole("button").first()).toContainText("5 / 6 berths left");
     await evidence(page, `${size}-berry.png`, info);
 
@@ -132,7 +132,7 @@ test("search filters and independent Berry details work with URL history", async
   await expect(page).toHaveURL(/type=bareboat&area=SPLIT/);
 
   await page.getByRole("button", { name: "Berry-Mappemonde", exact: true }).click();
-  const leg = page.getByRole("button", { name: /Leg 1 · Brest/ });
+  const leg = page.getByRole("button", { name: /Leg 1 · La Rochelle/ });
   await leg.focus();
   await page.keyboard.press("Enter");
   await expect(details(page).getByText("Daily cost cap per person")).toBeVisible();
@@ -186,9 +186,16 @@ test("search filters and independent Berry details work with URL history", async
 
 test("real Leaflet clusters count offers and handle coincident markers", async ({ page }) => {
   await page.setViewportSize(dimensions.desktop);
+  await page.route("**/api/offers?offer_type=voyage_leg", async route => {
+    const response = await route.fetch();
+    const offers: { id: string; origin_port_id: string }[] = await response.json();
+    const json = offers.map(offer => offer.id === "offer-berry-leg-02"
+      ? { ...offer, origin_port_id: "port-las-palmas" } : offer);
+    await route.fulfill({ response, json });
+  });
   await page.goto("/?type=voyage_leg&area=Las+Palmas");
   const list = page.getByRole("region", { name: "Explore offers" });
-  await expect(list.getByRole("button")).toHaveCount(3);
+  await expect(list.getByRole("button")).toHaveCount(2);
   const cluster = page.locator(".offer-cluster").filter({ hasText: /^2$/ });
   await expect(cluster).toBeVisible();
   await cluster.click();
@@ -220,7 +227,7 @@ test("a Leaflet voyage line selects its linked leg", async ({ page }) => {
   const position = await point.jsonValue();
   if (!position) throw new Error("The first voyage segment has no exposed clickable stroke.");
   await page.mouse.click(position.x, position.y);
-  await expect(page.getByRole("button", { name: /Leg 1 · Brest/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Leg 1 · La Rochelle/ })).toHaveAttribute("aria-pressed", "true");
   await expect(details(page).getByRole("heading", { name: /Berry-Mappemonde — leg 1/ })).toBeVisible();
   await expect(page).toHaveURL(/offer=offer-berry-leg-01/);
 });
