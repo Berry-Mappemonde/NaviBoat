@@ -71,6 +71,7 @@ test("commercial checkout uses dates, releases the deposit, and issues a VAT inv
   const year = randomInt(2100, 9999);
   await checkout.getByLabel("Start date").fill(`${year}-06-12`);
   await checkout.getByLabel("End date").fill(`${year}-06-14`);
+  await expect(checkout.getByText("Selected dates are available.")).toBeVisible();
   await checkout.getByRole("button", { name: "Submit simulated booking" }).click();
 
   const invoice = checkout.getByRole("region", { name: "VAT invoice summary" });
@@ -92,8 +93,12 @@ test("commercial checkout uses dates, releases the deposit, and issues a VAT inv
   await second.getByLabel("Guest name").fill("Next guest");
   await second.getByLabel("Start date").fill(`${year}-06-13`);
   await second.getByLabel("End date").fill(`${year}-06-15`);
-  await second.getByRole("button", { name: "Submit simulated booking" }).click();
-  await expect(second.getByRole("alert")).toContainText("The selected dates are already reserved.");
+  await expect(second.getByText("The selected dates are already reserved.")).toBeVisible();
+  const submit = second.getByRole("button", { name: "Submit simulated booking" });
+  await expect(submit).toBeDisabled();
+  await second.getByLabel("Start date").fill(`${year}-06-14`);
+  await expect(second.getByText("Selected dates are available.")).toBeVisible();
+  await expect(submit).toBeEnabled();
 });
 
 

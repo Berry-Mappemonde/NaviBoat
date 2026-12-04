@@ -100,9 +100,10 @@ for (const [size, viewport] of Object.entries(dimensions)) {
     const showcase = page.getByRole("region", { name: "Berry-Mappemonde showcase" });
     await expect(showcase.getByText(/15 May 2027 · Crew of 6/)).toBeVisible();
     await expect(showcase.getByRole("heading", { name: "16 voyage legs" })).toBeVisible();
-    await expect(showcase.getByRole("button")).toHaveCount(16);
-    await expect(showcase.getByRole("button").first()).toContainText("La Rochelle");
-    await expect(showcase.getByRole("button").first()).toContainText("5 / 6 berths left");
+    const legs = showcase.getByRole("button", { name: /^Leg \d+ ·/ });
+    await expect(legs).toHaveCount(16);
+    await expect(legs.first()).toContainText("La Rochelle");
+    await expect(legs.first()).toContainText("5 / 6 berths left");
     await evidence(page, `${size}-berry.png`, info);
 
     expect(nonReads).toEqual([]);
@@ -149,7 +150,8 @@ test("search filters and independent Berry details work with URL history", async
   await expect(page.getByRole("region", { name: "Berry-Mappemonde showcase" })).toBeVisible();
   await expect(details(page)).toHaveCount(0);
   await page.goBack();
-  await expect(list.getByRole("button")).toHaveCount(1);
+  await expect(page).toHaveURL(/type=bareboat&area=SPLIT/);
+  await expect(list.getByRole("button", { name: /Split bareboat/ })).toBeVisible({ timeout: 10_000 });
   await page.goForward();
   await expect(page.getByRole("region", { name: "Berry-Mappemonde showcase" })).toBeVisible();
   await page.goForward();

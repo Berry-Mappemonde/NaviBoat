@@ -39,16 +39,24 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
   const seatBooking = offer.offer_type === "voyage_leg" || offer.offer_type === "cabin";
   const costSharing = offer.legal_mode === "co_navigation";
   const suppliedProfessional = offer.offer_type === "skippered_charter" || offer.offer_type === "voyage_leg";
+  const { vessel, commercial_verification: verification } = offer;
   return (
     <>
       <h2>{offer.title}</h2>
       <p className="meta">{offerTypeLabels[offer.offer_type]} <LegalModeBadge mode={offer.legal_mode} /></p>
+      {offer.has_host === false && <p className="meta">Demonstration listing · estimated pricing and sample declarations.</p>}
       {!offer.is_active && <p role="status">This offer is inactive.</p>}
       <p>{productDescriptions[offer.offer_type]}</p>
       <p>{offer.description || "No description provided."}</p>
       <dl className="facts">
-        <dt>Origin</dt><dd>{portName(ports, offer.origin_port_id)}</dd>
+        <dt>{seatBooking ? "Origin" : "Home port"}</dt><dd>{portName(ports, offer.origin_port_id)}</dd>
         <dt>Destination</dt><dd>{offer.dest_port_id ? portName(ports, offer.dest_port_id) : "Unspecified"}</dd>
+        {vessel && <>
+          <dt>Vessel</dt><dd>{vessel.name} · {vessel.flag_state} flag</dd>
+          {vessel.length_m !== null && <><dt>Length</dt><dd>{vessel.length_m} m</dd></>}
+          {vessel.cabins !== null && <><dt>Cabins</dt><dd>{vessel.cabins}</dd></>}
+          {vessel.capacity !== null && <><dt>Capacity</dt><dd>{vessel.capacity} people</dd></>}
+        </>}
         {seatBooking ? (
           <>
             <dt>Scheduled departure</dt><dd>{formatDate(leg?.departure_at ?? null)}</dd>
@@ -57,7 +65,7 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
             <dt>Total berths</dt><dd>{formatCount(leg?.berths_total ?? null)}</dd>
           </>
         ) : (
-          <><dt>Rental availability</dt><dd>Unknown</dd></>
+          <><dt>Rental availability</dt><dd>Choose dates in the booking form.</dd></>
         )}
       </dl>
       <LegalModeNotice mode={offer.legal_mode} />
@@ -69,6 +77,13 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
         </dl>
       )}
       {price}
+      {verification && <ul className="verification-badges" aria-label="Commercial evidence">
+        {verification.nuc && <li className="badge">Commercial-use vessel verified</li>}
+        {verification.insurance && <li className="badge">Passenger liability insurance verified</li>}
+        {verification.skipper && <li className="badge">Professional skipper credential verified</li>}
+        {(!verification.nuc || !verification.insurance || verification.skipper === false) &&
+          <li>Commercial verification incomplete</li>}
+      </ul>}
       {!costSharing && (
         <dl className="facts">
           <dt>Commercial-use vessel (NUC or flag equivalent)</dt>

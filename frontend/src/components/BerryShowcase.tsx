@@ -94,6 +94,7 @@ export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg,
       </dl>
       {tracker}
       <h3>{voyage.legs.length} voyage legs</h3>
+      <p className="meta">Demonstration itinerary with planned routes and sample berth inventory.</p>
       <div className="leg-list">
         {voyage.legs.map(leg => {
           const offer = leg.offer_id ? offers.get(leg.offer_id) : undefined;

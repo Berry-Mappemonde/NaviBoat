@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  ApiError, fetchPricingCents, issueBookingInvoice, newBookingKey, progressEscrow,
+  ApiError, fetchPricingCents, fetchRentalAvailability, issueBookingInvoice, newBookingKey, progressEscrow,
   readBooking, submitBooking,
   type BookingReceipt, type BookingView, type EscrowEvent, type EscrowStatus,
   type Offer, type PriceBreakdown as Price, type VoyageLeg,
@@ -96,6 +96,8 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
   const [quote, setQuote] = useState<Price | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [quoteRetry, retryQuote] = useState(0);
+  const [availability, setAvailability] = useState<{ window: string; open: boolean; message: string; failed?: boolean }>();
+  const [availabilityRetry, retryAvailability] = useState(0);
   const [receipt, setReceipt] = useState<BookingReceipt | null>(null);
   const [view, setView] = useState<BookingView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -111,6 +113,9 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
   const currentQuote = quote?.base_amount_cents === base ? quote : null;
   const priceValid = canQuote && currentQuote && validPreview(currentQuote, quotedOffer);
   const datesValid = !wholeBoat || Boolean(startDate && endDate && endDate > startDate);
+  const rentalWindow = `${offer.id}:${startDate}:${endDate}`;
+  const currentAvailability = availability?.window === rentalWindow ? availability : undefined;
+  const canBook = datesValid && (!wholeBoat || currentAvailability?.open);
 
   useEffect(() => {
     if (!canQuote || receipt) return;
@@ -123,6 +128,22 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
     return () => controller.abort();
   }, [base, canQuote, quoteRetry, receipt]);
 
+  useEffect(() => {
+    if (!wholeBoat || !datesValid || receipt) return;
+    const controller = new AbortController();
+    fetchRentalAvailability(offer.id, startDate, endDate, controller.signal).then(result => {
+      if (!controller.signal.aborted) setAvailability({
+        window: rentalWindow, open: result.available,
+        message: result.available ? "Selected dates are available." : result.reason || "Selected dates are unavailable.",
+      });
+    }).catch(() => {
+      if (!controller.signal.aborted) setAvailability({
+        window: rentalWindow, open: false, message: "Could not check rental dates.", failed: true,
+      });
+    });
+    return () => controller.abort();
+  }, [availabilityRetry, datesValid, endDate, offer.id, receipt, rentalWindow, startDate, wholeBoat]);
+
   async function perform(signature: string, operation: (key: string) => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -133,6 +154,10 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
       attempt.current = null;
     } catch (reason) {
       if (reason instanceof ApiError && reason.status < 500) attempt.current = null;
+      if (wholeBoat && !receipt && reason instanceof ApiError && reason.status === 409) {
+        setAvailability(undefined);
+        retryAvailability(retry => retry + 1);
+      }
       setError(reason instanceof Error ? reason.message : "The simulation could not complete.");
     } finally {
       setBusy(false);
@@ -141,7 +166,7 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
 
   function book(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!priceValid || !currentQuote || !datesValid || !guest.trim()) return;
+    if (!priceValid || !currentQuote || !canBook || !guest.trim()) return;
     const payload = {
       offer_id: offer.id, guest_name: guest.trim(), simulation: true,
       expected_total_amount_cents: currentQuote.total_amount_cents,
@@ -237,6 +262,9 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
           ) : <label>Seats<input type="number" min="1" max={leg?.berths_left ?? undefined}
             step="1" value={seats} onChange={event => setSeats(event.target.value)} required /></label>}
           {wholeBoat && startDate && endDate && !datesValid && <p className="error">End date must follow start date.</p>}
+          {wholeBoat && datesValid && <p role="status">{currentAvailability?.message || "Checking rental dates…"}</p>}
+          {currentAvailability?.failed && <button className="secondary" type="button"
+            onClick={() => { setAvailability(undefined); retryAvailability(retry => retry + 1); }}>Retry rental dates</button>}
           {unitPrice < offer.base_amount_cents && <p className="meta">The daily cost cap reduces the amount authorized at checkout.</p>}
           {currentQuote && canQuote && <PriceBreakdown price={currentQuote} offer={quotedOffer} onRetry={() => retryQuote(n => n + 1)} />}
           {quoteError && <div>
@@ -244,7 +272,7 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
             <button className="secondary" type="button" onClick={() => retryQuote(n => n + 1)}>Retry price preview</button>
           </div>}
           {canQuote && !currentQuote && !quoteError && <p role="status">Loading checkout price…</p>}
-          <button type="submit" disabled={busy || !priceValid || !datesValid || !guest.trim()}>Submit simulated booking</button>
+          <button type="submit" disabled={busy || !priceValid || !canBook || !guest.trim()}>Submit simulated booking</button>
         </form>
       ) : <p role="status">There are no bookable berths for this offer.</p>}
     </section>

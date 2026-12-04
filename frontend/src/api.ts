@@ -15,6 +15,14 @@ export interface Offer {
   base_amount_cents: number;
   checkout_base_amount_cents?: number;
   has_host?: boolean;
+  vessel?: {
+    name: string;
+    flag_state: string;
+    length_m: number | null;
+    cabins: number | null;
+    capacity: number | null;
+  } | null;
+  commercial_verification?: { nuc: boolean; insurance: boolean; skipper: boolean | null } | null;
   currency: string;
   daily_cost_cap_per_person_eur: number | null;
   daily_cost_cap_per_person_cents: number | null;
@@ -259,6 +267,13 @@ export function fetchPricing(baseEur: number, signal?: AbortSignal) {
 export function fetchPricingCents(baseCents: number, signal?: AbortSignal) {
   const qs = new URLSearchParams({ base_amount_cents: String(baseCents) });
   return read<PriceBreakdown>(`/pricing/preview?${qs}`, "price preview", signal);
+}
+
+export function fetchRentalAvailability(id: string, start: string, end: string, signal: AbortSignal) {
+  const qs = new URLSearchParams({ start_date: start, end_date: end });
+  return read<{ available: boolean; reason: string | null }>(
+    `/offers/${encodeURIComponent(id)}/availability?${qs}`, "rental availability", signal,
+  );
 }
 
 export type UserRole = "guest" | "crew" | "captain" | "owner" | "ops_compliance" | "finance" | "admin";

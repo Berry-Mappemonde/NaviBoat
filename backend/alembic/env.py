@@ -1,4 +1,3 @@
-import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -16,7 +15,7 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    return os.environ.get("NAVIBOAT_DATABASE_URL") or settings.database_url
+    return settings.database_url
 
 
 def run_migrations_offline() -> None:

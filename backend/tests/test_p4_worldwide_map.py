@@ -163,7 +163,7 @@ def test_worldwide_port_viewport_p95():
         with Session(engine) as session:
             yield session
 
-    app = FastAPI()
+    app = FastAPI(telemetry={"tracing": False, "metrics": False, "logs": False})
     app.include_router(router, prefix="/api")
     app.dependency_overrides[get_db] = catalog_db
     views = [

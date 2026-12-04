@@ -24,6 +24,11 @@ class OfferValidationError(Exception):
 
 COMMERCIAL_TYPES = {OfferType.bareboat, OfferType.skippered_charter, OfferType.cabin}
 SKIPPERED_TYPES = {OfferType.skippered_charter, OfferType.cabin, OfferType.voyage_leg}
+NUC_EVIDENCE_REQUIRED = "Select a vessel with approved NUC evidence."
+SKIPPER_EVIDENCE_REQUIRED = "Select an approved, current professional skipper credential."
+INSURANCE_EVIDENCE_REQUIRED = (
+    "Select approved, active passenger liability insurance for this vessel."
+)
 
 
 def validate_offer_compliance(offer: Offer, *, require_declarations: bool = True) -> list[str]:
@@ -110,7 +115,7 @@ def commercial_evidence(
         or not vessel.nuc_verified
         or vessel.nuc_verified_at is None
     ):
-        errors.append("Select a vessel with approved NUC evidence.")
+        errors.append(NUC_EVIDENCE_REQUIRED)
 
     credential = None
     if offer.offer_type in SKIPPERED_TYPES or offer.skipper_credential_id:
@@ -124,7 +129,7 @@ def commercial_evidence(
             or credential.verified_by is None
             or not credential.issued_at <= today <= credential.expires_at
         ):
-            errors.append("Select an approved, current professional skipper credential.")
+            errors.append(SKIPPER_EVIDENCE_REQUIRED)
 
     policy = (
         db.get(InsurancePolicy, offer.insurance_policy_id, **options)
@@ -140,7 +145,7 @@ def commercial_evidence(
         or policy.verified_at is None
         or not policy.valid_from <= today <= policy.valid_until
     ):
-        errors.append("Select approved, active passenger liability insurance for this vessel.")
+        errors.append(INSURANCE_EVIDENCE_REQUIRED)
     return errors, vessel, credential, policy
 
 

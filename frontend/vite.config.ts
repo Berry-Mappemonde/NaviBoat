@@ -1,11 +1,24 @@
 import { defineConfig, type Connect, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import policy from "./http-policy.json";
 
 const artifact = /^\/(?:agent-manifest\.json|links\.json|site-actions\.js|agent-runtime\.js|agent-mcp\.json|naviboat\.(?:hocon|network\.json)|\.well-known\/nsdeploy(?:-agent)?\.json)$|^\/(?:runtime|bridge)\//;
 
-function publicAgentArtifacts(): Plugin {
-  const allowPublic: Connect.NextHandleFunction = (request, response, next) => {
-    if (!artifact.test((request.url || "").split("?")[0])) return next();
+function securityPolicy(): Plugin {
+  const setPolicy = (development: boolean): Connect.NextHandleFunction => (request, response, next) => {
+    const path = (request.url || "").split("?")[0];
+    if (path === "/api" || path.startsWith("/api/")) return next();
+    let csp = policy.page;
+    if (path === "/bridge/action-bridge.html") csp = policy.bridge;
+    else if (path === "/runtime/sandbox-worker.js") csp = policy.worker;
+    else if (development) {
+      csp = csp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
+        .replace("connect-src 'self'", "connect-src 'self' ws: wss:");
+    }
+    for (const [name, value] of Object.entries(policy.headers)) response.setHeader(name, value);
+    response.setHeader("Content-Security-Policy", csp);
+
+    if (!artifact.test(path)) return next();
     response.setHeader("Access-Control-Allow-Origin", "*");
     response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
     response.setHeader("Access-Control-Allow-Headers", "*");
@@ -16,14 +29,14 @@ function publicAgentArtifacts(): Plugin {
     next();
   };
   return {
-    name: "public-agent-artifacts",
-    configureServer(server) { server.middlewares.use(allowPublic); },
-    configurePreviewServer(server) { server.middlewares.use(allowPublic); },
+    name: "security-policy",
+    configureServer(server) { server.middlewares.use(setPolicy(true)); },
+    configurePreviewServer(server) { server.middlewares.use(setPolicy(false)); },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), publicAgentArtifacts()],
+  plugins: [react(), securityPolicy()],
   server: {
     port: 5173,
     proxy: {
@@ -32,9 +45,7 @@ export default defineConfig({
         changeOrigin: true,
         configure(proxy) {
           proxy.on("proxyReq", (upstream, request) => {
-            if (!request.url?.startsWith("/api/agent/llm")) return;
-            // The LLM gateway uses the connected client IP for quotas. Replace any
-            // forwarded address supplied by the browser with this connection's IP.
+            // Both API rate limits use the peer address supplied by the trusted proxy.
             upstream.removeHeader("X-Forwarded-For");
             if (request.socket.remoteAddress) {
               upstream.setHeader("X-Forwarded-For", request.socket.remoteAddress);

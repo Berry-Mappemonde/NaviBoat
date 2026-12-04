@@ -124,9 +124,30 @@ class OfferOut(BaseModel):
     commercial_invoice_requested: bool
 
 
+class PublicVessel(BaseModel):
+    name: str
+    flag_state: str
+    length_m: float | None = None
+    cabins: int | None = None
+    capacity: int | None = None
+
+
+class CommercialVerification(BaseModel):
+    nuc: bool
+    insurance: bool
+    skipper: bool | None
+
+
 class OfferDetailOut(OfferOut):
     has_host: bool
     checkout_base_amount_cents: int
+    vessel: PublicVessel | None = None
+    commercial_verification: CommercialVerification | None = None
+
+
+class RentalAvailability(BaseModel):
+    available: bool
+    reason: str | None = None
 
 
 class LegLineString(BaseModel):
