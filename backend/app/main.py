@@ -22,7 +22,13 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="NaviBoat API", version="0.1.0-mvp", lifespan=lifespan)
+app = FastAPI(
+    title="NaviBoat API",
+    version="0.1.0-mvp",
+    lifespan=lifespan,
+    # NaviBoat configures its own instrumentation only when a collector is set.
+    telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
+)
 
 app.add_exception_handler(Exception, unexpected_error)
 app.add_middleware(RateLimitMiddleware)
