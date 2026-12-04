@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    agent_llm,
     auth,
     booking_trust,
     bookings,
@@ -18,6 +19,7 @@ from app.api.routes import (
 )
 
 api_router = APIRouter()
+api_router.include_router(agent_llm.router)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(auth.me_router)

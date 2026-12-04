@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agent_public import serve_agent_artifacts
 from app.api.router import api_router
 from app.config import settings
 from app.database import init_db
@@ -25,5 +26,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.middleware("http")(serve_agent_artifacts)
 
 app.include_router(api_router, prefix="/api")

@@ -1,3 +1,4 @@
+from app.models.agent import AgentQuota
 from app.models.audit import AuditLog
 from app.models.booking import Booking, EscrowAuthorization
 from app.models.compliance import (
@@ -26,6 +27,7 @@ from app.models.user import User
 from app.models.voyage import Voyage, VoyageLeg
 
 __all__ = [
+    "AgentQuota",
     "AuditLog",
     "CheckEvent",
     "CheckEventPhoto",

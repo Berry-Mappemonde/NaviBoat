@@ -66,6 +66,26 @@ class CreateBookingIn(BaseModel):
     end_date: date | None = None
 
 
+class DemoBookingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    offer_id: str
+    legal_mode: LegalMode
+    seats_requested: int = Field(ge=1, le=2**31 - 1, strict=True)
+    expected_total_amount_cents: int = Field(gt=0, le=MAX_CENTS, strict=True)
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class DemoBookingOut(BaseModel):
+    booking_id: str
+    offer_id: str
+    legal_mode: LegalMode
+    status: BookingStatus
+    simulation: Literal[True] = True
+    total_amount_cents: int
+
+
 class CostShareItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -229,71 +249,100 @@ def create_booking(
     if credentials and user is None:
         raise HTTPException(401, "Sign in again to book with your NaviBoat account.")
 
-    def create() -> CreateBookingOut:
-        offer = db.get(Offer, body.offer_id, with_for_update=True, populate_existing=True)
-        if not offer or not offer.is_active:
-            raise HTTPException(404, "Offer not found")
-        if body.instant_book:
-            if user is None:
-                raise HTTPException(401, "Sign in to use Instant Book")
-            if not instant_book_eligible(db, user):
-                raise HTTPException(
-                    403, "Instant Book requires verified identity and a verified nautical CV"
-                )
-        guest_name = (
-            user.full_name
-            if body.instant_book and user is not None
-            else (body.guest_name or "").strip()
-        )
-        if not guest_name:
-            raise HTTPException(422, "Guest name is required for a booking request")
-        _assert_bookable(db, offer)
+    return idempotent(db, request, user, lambda: _create_booking(db, body, user))
 
-        booking_token = secrets.token_urlsafe(32)
-        demo = body.simulation and offer.owner_id is None
-        try:
-            booking, escrow = create_booking_with_escrow(
-                db,
-                booking_id=f"bkg_{uuid.uuid4().hex}",
-                offer_id=offer.id,
-                guest_name=guest_name,
-                guest_user_id=user.id if user is not None else None,
-                instant_book=body.instant_book,
-                simulation=demo,
-                booking_status=BookingStatus.confirmed
-                if demo or body.instant_book
-                else BookingStatus.pending,
-                capture_trigger=body.capture_trigger,
-                berths_reserved=body.seats_requested,
-                start_date=body.start_date,
-                end_date=body.end_date,
-                access_token_hash=token_hash(booking_token),
-                expected_total_amount_cents=body.expected_total_amount_cents,
+
+@router.post("/demo", response_model=DemoBookingOut)
+def reserve_demo(body: DemoBookingIn, db: DbSession, request: IdempotentRequest):
+    def create() -> DemoBookingOut:
+        booking = _create_booking(
+            db,
+            CreateBookingIn(
+                guest_name="NaviBoat demo guest",
+                simulation=True,
+                **body.model_dump(exclude={"legal_mode"}),
+            ),
+            None,
+            demo_mode=body.legal_mode,
+        )
+        return DemoBookingOut(
+            booking_id=booking.booking.id,
+            offer_id=body.offer_id,
+            legal_mode=body.legal_mode,
+            status=BookingStatus(booking.booking.status),
+            total_amount_cents=booking.pricing.total_amount_cents,
+        )
+
+    return idempotent(db, request, None, create)
+
+
+def _create_booking(
+    db: Session, body: CreateBookingIn, user: User | None, *, demo_mode: LegalMode | None = None
+) -> CreateBookingOut:
+    offer = db.get(Offer, body.offer_id, with_for_update=True, populate_existing=True)
+    if not offer or not offer.is_active:
+        raise HTTPException(404, "Offer not found")
+    if demo_mode is not None and (offer.owner_id is not None or offer.legal_mode != demo_mode):
+        raise HTTPException(409, "Select a NaviBoat demo offer in the quoted legal mode.")
+    if body.instant_book:
+        if user is None:
+            raise HTTPException(401, "Sign in to use Instant Book")
+        if not instant_book_eligible(db, user):
+            raise HTTPException(
+                403, "Instant Book requires verified identity and a verified nautical CV"
             )
-        except (BerthCapacityError, BookingPeriodConflict) as exc:
-            raise HTTPException(409, str(exc)) from exc
-        except OfferValidationError as exc:
-            raise HTTPException(422, exc.message) from exc
-        except IntegrityError as exc:
-            if getattr(exc.orig, "sqlstate", None) == "23P01":
-                raise HTTPException(409, "The selected dates are already reserved.") from exc
-            raise
-        if offer.legal_mode == LegalMode.commercial_charter:
-            db.add(draft_contract(booking, offer, escrow))
-        assert escrow.base_amount_cents is not None
-        assert escrow.psp_fee_cents is not None and escrow.naviboat_fee_cents is not None
-        pricing = price_breakdown(
-            escrow.base_amount_cents,
-            escrow.psp_fee_cents,
-            escrow.naviboat_fee_cents,
-        )
-        return CreateBookingOut(
-            **_view(db, booking, offer, escrow).model_dump(),
-            pricing=PriceBreakdownOut(**pricing.as_dict()),
-            booking_token=booking_token,
-        )
+    guest_name = (
+        user.full_name
+        if body.instant_book and user is not None
+        else (body.guest_name or "").strip()
+    )
+    if not guest_name:
+        raise HTTPException(422, "Guest name is required for a booking request")
+    _assert_bookable(db, offer)
 
-    return idempotent(db, request, user, create)
+    booking_token = secrets.token_urlsafe(32)
+    demo = body.simulation and offer.owner_id is None
+    try:
+        booking, escrow = create_booking_with_escrow(
+            db,
+            booking_id=f"bkg_{uuid.uuid4().hex}",
+            offer_id=offer.id,
+            guest_name=guest_name,
+            guest_user_id=user.id if user is not None else None,
+            instant_book=body.instant_book,
+            simulation=demo,
+            booking_status=BookingStatus.confirmed
+            if demo or body.instant_book
+            else BookingStatus.pending,
+            capture_trigger=body.capture_trigger,
+            berths_reserved=body.seats_requested,
+            start_date=body.start_date,
+            end_date=body.end_date,
+            access_token_hash=token_hash(booking_token),
+            expected_total_amount_cents=body.expected_total_amount_cents,
+        )
+    except (BerthCapacityError, BookingPeriodConflict) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except OfferValidationError as exc:
+        raise HTTPException(422, exc.message) from exc
+    except IntegrityError as exc:
+        if getattr(exc.orig, "sqlstate", None) == "23P01":
+            raise HTTPException(409, "The selected dates are already reserved.") from exc
+        raise
+    if offer.legal_mode == LegalMode.commercial_charter:
+        db.add(draft_contract(booking, offer, escrow))
+    assert escrow.base_amount_cents is not None
+    assert escrow.psp_fee_cents is not None and escrow.naviboat_fee_cents is not None
+    pricing = price_breakdown(
+        escrow.base_amount_cents,
+        escrow.psp_fee_cents,
+        escrow.naviboat_fee_cents,
+    )
+    return CreateBookingOut(
+        **_view(db, booking, offer, escrow).model_dump(),
+        pricing=PriceBreakdownOut(**pricing.as_dict()),
+        booking_token=booking_token,
+    )
 
 
 @router.get("/{booking_id}", response_model=BookingView)

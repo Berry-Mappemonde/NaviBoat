@@ -8,7 +8,7 @@ from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
 from app.money import eur_to_cents
 from app.services.ledger import Posting, post_entry
-from app.services.payments import payment_provider
+from app.services.payments import payment_provider, simulated_payment_provider
 from app.services.pricing import MAX_CENTS, compute_price_breakdown_from_cents
 from app.services.settlement import cash_box_items, settle_cash_box
 from app.services.validation import OfferValidationError
@@ -192,6 +192,7 @@ def create_booking_with_escrow(
         cost_share_days=days,
         cost_share_daily_cap_cents=daily_cap,
     )
+    provider = simulated_payment_provider if simulation else payment_provider
     escrow = EscrowAuthorization(
         id=f"esc_{booking_id}",
         booking=booking,
@@ -202,10 +203,8 @@ def create_booking_with_escrow(
         psp_fee_cents=price.psp_fee_cents,
         naviboat_fee_cents=price.naviboat_fee_cents,
         deposit_amount_cents=deposit,
-        provider_reference=payment_provider.process(
-            "authorize", booking_id, price.total_amount_cents
-        ),
-        deposit_reference=payment_provider.process("hold_deposit", booking_id, deposit)
+        provider_reference=provider.process("authorize", booking_id, price.total_amount_cents),
+        deposit_reference=provider.process("hold_deposit", booking_id, deposit)
         if deposit
         else None,
     )

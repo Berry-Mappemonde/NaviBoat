@@ -27,4 +27,5 @@ class SimulatedPaymentProvider:
         return f"sim_{action}_{sha256(operation.encode()).hexdigest()}"
 
 
-payment_provider: PaymentProvider = SimulatedPaymentProvider()
+simulated_payment_provider = SimulatedPaymentProvider()
+payment_provider: PaymentProvider = simulated_payment_provider
