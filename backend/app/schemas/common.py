@@ -23,6 +23,36 @@ class PortOut(BaseModel):
     is_marina: bool = True
 
 
+class OfferCreate(BaseModel):
+    id: str
+    offer_type: OfferType
+    legal_mode: LegalMode
+    title: str
+    description: str | None = None
+    origin_port_id: str | None = None
+    dest_port_id: str | None = None
+    voyage_id: str | None = None
+    voyage_leg_id: str | None = None
+    base_amount_eur: float
+    currency: str = "EUR"
+    daily_cost_cap_per_person_eur: float | None = None
+    zero_profit_acknowledged: bool = False
+    skipper_equal_share: bool = False
+    nuc_flag: bool | None = None
+    skipper_credential: str | None = None
+    passenger_liability_insurance_ref: str | None = None
+    deposit_amount_eur: float | None = None
+    is_active: bool = True
+
+
+class OfferUpdate(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    legal_mode: LegalMode | None = None
+    base_amount_eur: float | None = None
+    is_active: bool | None = None
+
+
 class OfferOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -93,9 +123,31 @@ class EscrowOut(BaseModel):
     released_at: str | None = None
 
 
+class ReferenceCatalogOut(BaseModel):
+    marinas: int = 31780
+    mpas: int = 4195
+    eezs: int = 285
+
+
+class IngestedCountsOut(BaseModel):
+    marinas: int
+    mpas: int
+    eezs: int
+
+
+class LastGeoIngestRunOut(BaseModel):
+    source_version: str
+    entity_kind: str
+    record_count: int
+    ingested_at: str
+
+
 class CatalogStatsOut(BaseModel):
     marinas_reference_count: int = 31780
     mpa_reference_count: int = 4195
     eez_reference_count: int = 285
+    reference_catalog: ReferenceCatalogOut = ReferenceCatalogOut()
+    ingested_counts: IngestedCountsOut
     ports_seeded: int
     offers_count: int
+    last_geo_ingest_runs: list[LastGeoIngestRunOut] = []
