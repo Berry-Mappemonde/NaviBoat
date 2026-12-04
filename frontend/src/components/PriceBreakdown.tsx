@@ -1,5 +1,5 @@
 import type { Offer, PriceBreakdown as Price } from "../api";
-import { baseLabel, formatCents, isMoneyAmount } from "../format";
+import { baseLabel, formatCents, validPreview } from "../format";
 
 interface Props {
   price: Price;
@@ -10,9 +10,7 @@ interface Props {
 export function PriceBreakdown({ price, offer, onRetry }: Props) {
   const { base_amount_cents: base, psp_fee_cents: psp, naviboat_fee_cents: navi,
     total_amount_cents: total, currency } = price;
-  if (![base, psp, navi, total].every(isMoneyAmount) || base <= 0 ||
-      base !== offer.base_amount_cents || currency !== "EUR" || currency !== offer.currency ||
-      navi !== 1 || total !== base + psp + navi) {
+  if (!validPreview(price, offer)) {
     return (
       <div className="breakdown">
         <p role="alert" className="error">The price preview is inconsistent with this offer or the launch tariff.</p>

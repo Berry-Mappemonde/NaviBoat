@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -20,6 +20,16 @@ class Booking(Base):
     status: Mapped[BookingStatus] = mapped_column(default=BookingStatus.pending)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
+    start_date: Mapped[date | None]
+    end_date: Mapped[date | None]
+    voyage_leg_id: Mapped[str | None] = mapped_column(ForeignKey("voyage_legs.id"))
+    seats_reserved: Mapped[int | None]
+    access_token_hash: Mapped[str | None] = mapped_column(String(64))
+    simulation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    contract_reference: Mapped[str | None] = mapped_column(String(128))
+    cost_share_days: Mapped[int | None]
+    cost_share_daily_cap_cents: Mapped[int | None] = mapped_column(BigInteger)
+
     offer: Mapped["Offer"] = relationship(back_populates="bookings")
     escrow: Mapped["EscrowAuthorization | None"] = relationship(
         back_populates="booking", uselist=False
@@ -36,6 +46,16 @@ class EscrowAuthorization(Base):
     status: Mapped[EscrowStatus] = mapped_column(default=EscrowStatus.authorized)
     capture_trigger: Mapped[CaptureTrigger] = mapped_column(default=CaptureTrigger.leg_departure)
     authorized_amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    base_amount_cents: Mapped[int | None] = mapped_column(BigInteger)
+    psp_fee_cents: Mapped[int | None] = mapped_column(BigInteger)
+    naviboat_fee_cents: Mapped[int | None] = mapped_column(BigInteger)
+    deposit_amount_cents: Mapped[int | None] = mapped_column(BigInteger)
+    provider_reference: Mapped[str | None] = mapped_column(String(128))
+    deposit_reference: Mapped[str | None] = mapped_column(String(128))
+    deposit_released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    regularization_cents: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    capture_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payout_pending_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

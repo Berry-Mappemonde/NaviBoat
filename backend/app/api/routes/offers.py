@@ -8,7 +8,7 @@ from app.api.deps import DbSession, OptionalUser, require_roles
 from app.models.enums import LegalMode, OfferType, UserRole
 from app.models.offer import Offer
 from app.models.user import User
-from app.schemas.common import OfferCreate, OfferOut, OfferUpdate
+from app.schemas.common import OfferCreate, OfferDetailOut, OfferOut, OfferUpdate
 from app.services.offers import (
     LegalModeImmutableError,
     create_offer,
@@ -55,7 +55,7 @@ def my_offers(db: DbSession, user: Publisher):
     ).all()
 
 
-@router.post("", response_model=OfferOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=OfferDetailOut, status_code=status.HTTP_201_CREATED)
 def post_offer(body: OfferCreate, db: DbSession, user: Publisher):
     try:
         return create_offer(db, {**body.model_dump(exclude_unset=True), "id": body.id}, actor=user)
@@ -65,7 +65,7 @@ def post_offer(body: OfferCreate, db: DbSession, user: Publisher):
         raise HTTPException(status_code=422, detail="Offer violates database constraints.") from exc
 
 
-@router.patch("/{offer_id}", response_model=OfferOut)
+@router.patch("/{offer_id}", response_model=OfferDetailOut)
 def patch_offer(offer_id: str, body: OfferUpdate, db: DbSession, user: Publisher):
     patch = body.model_dump(exclude_unset=True)
     if not patch:
@@ -84,7 +84,7 @@ def patch_offer(offer_id: str, body: OfferUpdate, db: DbSession, user: Publisher
         ) from exc
 
 
-@router.post("/{offer_id}/publish", response_model=OfferOut)
+@router.post("/{offer_id}/publish", response_model=OfferDetailOut)
 def publish(offer_id: str, db: DbSession, user: Publisher):
     try:
         return publish_offer(db, offer_id, actor=user)
@@ -105,7 +105,7 @@ def _visible_offer(db: DbSession, user: OptionalUser, offer_id: str) -> Offer:
     return offer
 
 
-@router.get("/{offer_id}", response_model=OfferOut)
+@router.get("/{offer_id}", response_model=OfferDetailOut)
 def get_offer(offer_id: str, db: DbSession, user: OptionalUser):
     return _visible_offer(db, user, offer_id)
 

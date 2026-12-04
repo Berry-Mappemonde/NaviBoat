@@ -1,3 +1,6 @@
+from uuid import uuid4
+
+
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200
@@ -57,6 +60,7 @@ def test_berry_leg_distances_sum_to_partner_total(client):
 def test_create_booking(client):
     r = client.post(
         "/api/bookings",
+        headers={"Idempotency-Key": uuid4().hex},
         json={
             "offer_id": "offer-berry-leg-03",
             "guest_name": "Clément",
@@ -73,11 +77,13 @@ def test_create_booking_berth_conflict(client):
     for _ in range(2):
         r = client.post(
             "/api/bookings",
+            headers={"Idempotency-Key": uuid4().hex},
             json={"offer_id": offer_id, "guest_name": "Guest", "berths_reserved": 1},
         )
         assert r.status_code == 200
     r = client.post(
         "/api/bookings",
+        headers={"Idempotency-Key": uuid4().hex},
         json={"offer_id": offer_id, "guest_name": "One too many", "berths_reserved": 1},
     )
     assert r.status_code == 409

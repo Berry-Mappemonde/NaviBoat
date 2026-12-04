@@ -78,7 +78,7 @@ def assert_offer_itinerary(db: Session, offer: Offer) -> None:
     leg = db.get(VoyageLeg, offer.voyage_leg_id) if offer.voyage_leg_id else None
     if offer.voyage_leg_id and (
         leg is None
-        or offer.offer_type != OfferType.voyage_leg
+        or offer.offer_type not in {OfferType.voyage_leg, OfferType.cabin}
         or (leg.voyage_id, leg.origin_port_id, leg.dest_port_id)
         != (offer.voyage_id, offer.origin_port_id, offer.dest_port_id)
     ):

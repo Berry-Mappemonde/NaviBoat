@@ -1,4 +1,4 @@
-import type { CredentialType, EvidenceKind, LegalMode, OfferType } from "./api";
+import type { CredentialType, EvidenceKind, LegalMode, Offer, OfferType, PriceBreakdown } from "./api";
 
 export const offerTypeLabels: Record<OfferType, string> = {
   bareboat: "Bareboat",
@@ -58,3 +58,11 @@ export const evidenceLabels: Record<EvidenceKind, string> = {
   identity: "Identity",
   nautical_cv: "Nautical CV",
 };
+
+export function validPreview(price: PriceBreakdown, offer: Pick<Offer, "base_amount_cents" | "currency">) {
+  const { base_amount_cents: base, psp_fee_cents: psp, naviboat_fee_cents: navi,
+    total_amount_cents: total, currency } = price;
+  return [base, psp, navi, total].every(isMoneyAmount) && base > 0 &&
+    base === offer.base_amount_cents && currency === "EUR" && currency === offer.currency &&
+    navi === 1 && total === base + psp + navi;
+}

@@ -205,6 +205,7 @@ export default function App() {
       </div>
       {detail.data ? (
         <OfferDetails
+          key={detail.data.id}
           offer={detail.data}
           leg={findOfferLeg(detail.data, legsById)}
           ports={portsById}

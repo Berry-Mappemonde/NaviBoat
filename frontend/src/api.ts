@@ -13,6 +13,7 @@ export interface Offer {
   voyage_leg_id: string | null;
   base_amount_eur: number;
   base_amount_cents: number;
+  checkout_base_amount_cents?: number;
   currency: string;
   daily_cost_cap_per_person_eur: number | null;
   daily_cost_cap_per_person_cents: number | null;
@@ -500,3 +501,103 @@ export function accountApi(token: string) {
 }
 
 export type AccountApi = ReturnType<typeof accountApi>;
+
+export type EscrowStatus = "authorized" | "capture_scheduled" | "captured" | "payout_pending" |
+  "paid_out" | "voided" | "refunded" | "disputed";
+export type EscrowEvent = "departure" | "arrival" | "release" | "cancel" | "weather_clause" | "dispute";
+
+export interface BookingView {
+  booking: {
+    id: string;
+    status: string;
+    simulation: boolean;
+    start_date: string | null;
+    end_date: string | null;
+    seats_reserved: number | null;
+    contract_reference: string | null;
+  };
+  escrow: {
+    id: string;
+    status: EscrowStatus;
+    capture_trigger: "leg_departure" | "leg_arrival" | "checkin";
+    deposit_amount_cents: number | null;
+    deposit_released_at: string | null;
+    capture_scheduled_at: string | null;
+    captured_at: string | null;
+    payout_pending_at: string | null;
+    released_at: string | null;
+  };
+  cash_box: {
+    items: { id: number; description: string; amount_cents: number }[];
+    days: number;
+    daily_cap_per_person_cents: number;
+    people: number | null;
+    actual_cost_cents: number;
+    actual_daily_share_per_person_cents: number | null;
+    skipper_equal_share_cents: number | null;
+    skipper_contribution_cents: number | null;
+    guest_refund_cents: number;
+    settled_at: string | null;
+  } | null;
+  invoice: {
+    number: string | null;
+    net_amount_cents: number;
+    vat_amount_cents: number;
+    gross_amount_cents: number;
+    vat_rate_bps: number;
+  } | null;
+}
+
+export interface BookingReceipt extends BookingView {
+  pricing: PriceBreakdown;
+  booking_token: string;
+}
+
+interface BookingRequest {
+  offer_id: string;
+  guest_name: string;
+  simulation: boolean;
+  expected_total_amount_cents: number;
+  start_date?: string;
+  end_date?: string;
+  seats_requested?: number;
+}
+
+async function bookingRequest<T>(path: string, key?: string, token?: string, body?: BookingRequest): Promise<T> {
+  const headers = new Headers();
+  if (token) headers.set("Booking-Token", token);
+  if (key) headers.set("Idempotency-Key", key);
+  if (body) headers.set("Content-Type", "application/json");
+  const response = await fetch(`${API}/bookings${path}`, {
+    method: key ? "POST" : "GET",
+    headers,
+    body: body && JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new ApiError(response.status, typeof data?.detail === "string" ? data.detail :
+      `The booking simulation could not complete (HTTP ${response.status}).`);
+  }
+  return data;
+}
+
+export function newBookingKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), value =>
+    value.toString(16).padStart(2, "0")).join("");
+}
+
+export function submitBooking(body: BookingRequest, key: string) {
+  return bookingRequest<BookingReceipt>("", key, undefined, body);
+}
+
+export function readBooking(id: string, token: string) {
+  return bookingRequest<BookingView>(`/${encodeURIComponent(id)}`, undefined, token);
+}
+
+export function progressEscrow(id: string, event: EscrowEvent, key: string, token: string) {
+  return bookingRequest<BookingView["escrow"]>(`/escrow/${encodeURIComponent(id)}/${event}`, key, token);
+}
+
+export function issueBookingInvoice(id: string, key: string, token: string) {
+  return bookingRequest<NonNullable<BookingView["invoice"]>>(`/${encodeURIComponent(id)}/invoice`, key, token);
+}

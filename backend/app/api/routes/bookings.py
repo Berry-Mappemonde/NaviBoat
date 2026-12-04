@@ -1,25 +1,38 @@
+import secrets
 import uuid
+from datetime import date, datetime
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, OptionalUser
-from app.database import get_db
-from app.models.booking import Booking
-from app.models.enums import BookingStatus, CaptureTrigger, LegalMode
+from app.api.deps import CurrentUser, DbSession, OptionalUser
+from app.api.idempotency import BookingToken, IdempotentRequest, idempotent, token_hash
+from app.models.booking import Booking, EscrowAuthorization
+from app.models.enums import BookingStatus, CaptureTrigger, LegalMode, UserRole
+from app.models.finance import CostShareItem, Invoice
 from app.models.offer import Offer
+from app.models.user import User
 from app.schemas.common import BookingOut, EscrowOut, PriceBreakdownOut
 from app.services.escrow import (
     BerthCapacityError,
+    BookingPeriodConflict,
+    EscrowEvent,
     EscrowTransitionError,
+    apply_escrow_event,
     create_booking_with_escrow,
-    on_leg_arrival,
-    on_leg_departure,
-    release_after_payout_window,
 )
 from app.services.offers import may_manage_offer
-from app.services.pricing import compute_price_breakdown_from_cents
+from app.services.pricing import MAX_CENTS, price_breakdown
+from app.services.settlement import (
+    add_cash_box_item,
+    cash_box_items,
+    generate_invoice,
+    invoice_totals,
+)
 from app.services.validation import (
     OfferValidationError,
     assert_offer_itinerary,
@@ -29,74 +42,74 @@ from app.services.validation import (
 )
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)]
 
 
 class CreateBookingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     offer_id: str
     guest_name: str | None = Field(None, min_length=1, max_length=256)
     capture_trigger: CaptureTrigger = CaptureTrigger.leg_departure
     instant_book: bool = False
-    berths_reserved: int = Field(default=1, ge=1)
+    simulation: bool = False
+    seats_requested: int = Field(
+        default=1,
+        ge=1,
+        le=2**31 - 1,
+        strict=True,
+        validation_alias=AliasChoices("seats_requested", "berths_reserved"),
+    )
+    expected_total_amount_cents: int | None = Field(None, gt=0, le=MAX_CENTS, strict=True)
+    start_date: date | None = None
+    end_date: date | None = None
 
 
-class CreateBookingOut(BaseModel):
+class CostShareItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: Literal["fuel", "provisions", "marina", "other_direct_cost"]
+    description: ShortText
+    amount_cents: int = Field(gt=0, le=MAX_CENTS, strict=True)
+    receipt_reference: ShortText
+
+
+class CostShareItemOut(CostShareItemIn):
+    id: int
+
+
+class CashBoxOut(BaseModel):
+    items: list[CostShareItemOut]
+    days: int
+    daily_cap_per_person_cents: int
+    people: int | None = None
+    actual_cost_cents: int
+    actual_daily_share_per_person_cents: int | None = None
+    skipper_equal_share_cents: int | None = None
+    skipper_contribution_cents: int | None = None
+    guest_refund_cents: int
+    settled_at: datetime | None = None
+
+
+class InvoiceOut(BaseModel):
+    net_amount_cents: int
+    vat_amount_cents: int
+    gross_amount_cents: int
+    vat_rate_bps: int
+    number: str | None = None
+    issued_at: datetime | None = None
+
+
+class BookingView(BaseModel):
     booking: BookingOut
     escrow: EscrowOut
+    cash_box: CashBoxOut | None = None
+    invoice: InvoiceOut | None = None
+
+
+class CreateBookingOut(BookingView):
     pricing: PriceBreakdownOut
-
-
-@router.post("", response_model=CreateBookingOut)
-def create_booking(body: CreateBookingIn, user: OptionalUser, db: Session = Depends(get_db)):
-    offer = db.get(Offer, body.offer_id, with_for_update=True)
-    if not offer or not offer.is_active:
-        raise HTTPException(status_code=404, detail="Offer not found")
-    if body.instant_book:
-        if user is None:
-            raise HTTPException(status_code=401, detail="Sign in to use Instant Book")
-        if not instant_book_eligible(db, user):
-            raise HTTPException(
-                status_code=403,
-                detail="Instant Book requires verified identity and a verified nautical CV",
-            )
-    guest_name = (
-        user.full_name
-        if body.instant_book and user is not None
-        else (body.guest_name or "").strip()
-    )
-    if not guest_name:
-        raise HTTPException(status_code=422, detail="Guest name is required for a booking request")
-    _assert_bookable(db, offer)
-
-    booking_id = f"bkg_{uuid.uuid4().hex[:12]}"
-    try:
-        booking, escrow = create_booking_with_escrow(
-            db,
-            booking_id=booking_id,
-            offer_id=offer.id,
-            guest_name=guest_name,
-            guest_user_id=user.id if user is not None else None,
-            instant_book=body.instant_book,
-            base_amount_cents=offer.base_amount_cents,
-            booking_status=BookingStatus.confirmed if body.instant_book else BookingStatus.pending,
-            capture_trigger=body.capture_trigger,
-            berths_reserved=body.berths_reserved,
-        )
-    except BerthCapacityError as e:
-        raise HTTPException(status_code=409, detail=e.message) from e
-    except OfferValidationError as e:
-        raise HTTPException(status_code=422, detail=e.message) from e
-    bd = compute_price_breakdown_from_cents(db, offer.base_amount_cents)
-    return CreateBookingOut(
-        booking=BookingOut.model_validate(booking),
-        escrow=EscrowOut(
-            id=escrow.id,
-            booking_id=escrow.booking_id,
-            status=escrow.status.value,
-            capture_trigger=escrow.capture_trigger.value,
-            authorized_amount_eur=escrow.authorized_amount_eur,
-        ),
-        pricing=PriceBreakdownOut(**bd.as_dict()),
-    )
+    booking_token: str
 
 
 def _assert_bookable(db: Session, offer: Offer) -> None:
@@ -109,71 +122,253 @@ def _assert_bookable(db: Session, offer: Offer) -> None:
                 if errors:
                     raise OfferValidationError(" ".join(errors))
     except OfferValidationError as exc:
-        raise HTTPException(status_code=409, detail=exc.message) from exc
+        raise HTTPException(409, exc.message) from exc
+
+
+def _cash_item(item: CostShareItem) -> CostShareItemOut:
+    return CostShareItemOut(
+        id=item.id,
+        category=item.category,
+        description=item.description,
+        amount_cents=item.amount_cents,
+        receipt_reference=item.receipt.reference,
+    )
+
+
+def _invoice_view(escrow: EscrowAuthorization, invoice: Invoice | None) -> InvoiceOut:
+    if invoice is None:
+        return InvoiceOut(**invoice_totals(escrow.base_amount_cents or 0))
+    line = invoice.lines[0]
+    return InvoiceOut(
+        net_amount_cents=line.net_amount_cents,
+        vat_amount_cents=line.vat_amount_cents,
+        gross_amount_cents=line.gross_amount_cents,
+        vat_rate_bps=line.vat_rate_bps,
+        number=invoice.number,
+        issued_at=invoice.issued_at,
+    )
+
+
+def _view(db: Session, booking: Booking, offer: Offer, escrow: EscrowAuthorization) -> BookingView:
+    view = BookingView(
+        booking=BookingOut.model_validate(booking), escrow=EscrowOut.model_validate(escrow)
+    )
+    ledger = offer.cost_share_ledger
+    if ledger and booking.cost_share_days and booking.cost_share_daily_cap_cents is not None:
+        items = [_cash_item(item) for item in cash_box_items(db, offer.id)]
+        actual_cost = sum(item.amount_cents for item in items)
+        view.cash_box = CashBoxOut(
+            items=items,
+            days=booking.cost_share_days,
+            daily_cap_per_person_cents=booking.cost_share_daily_cap_cents,
+            actual_cost_cents=actual_cost,
+            people=ledger.participant_count,
+            actual_daily_share_per_person_cents=(
+                actual_cost // (ledger.participant_count * booking.cost_share_days)
+                if ledger.participant_count
+                else None
+            ),
+            skipper_equal_share_cents=ledger.skipper_equal_share_cents,
+            skipper_contribution_cents=ledger.skipper_contribution_cents,
+            guest_refund_cents=escrow.regularization_cents,
+            settled_at=ledger.settled_at,
+        )
+    elif offer.legal_mode == LegalMode.commercial_charter and escrow.base_amount_cents is not None:
+        view.invoice = _invoice_view(escrow, db.get(Invoice, booking.id))
+    return view
+
+
+def _booking_context(
+    db: Session,
+    booking_id: str,
+    *,
+    lock: bool,
+) -> tuple[Booking, Offer, EscrowAuthorization]:
+    # All financial mutations acquire the offer lock before booking, escrow, and leg locks.
+    offer_query = select(Offer).where(
+        Offer.id == select(Booking.offer_id).where(Booking.id == booking_id).scalar_subquery()
+    )
+    offer = db.scalar(
+        offer_query.with_for_update(read=not lock).execution_options(populate_existing=True)
+    )
+    booking = db.get(Booking, booking_id, with_for_update=lock, populate_existing=lock)
+    escrow_query = select(EscrowAuthorization).where(EscrowAuthorization.booking_id == booking_id)
+    if lock:
+        escrow_query = escrow_query.with_for_update().execution_options(populate_existing=True)
+    escrow = db.scalar(escrow_query)
+    if booking is None or offer is None or escrow is None:
+        raise HTTPException(404, "Booking not found.")
+    return booking, offer, escrow
+
+
+def _manage(offer: Offer, user: User | None) -> bool:
+    return may_manage_offer(offer, user) or (user is not None and user.role == UserRole.finance)
+
+
+def _guest_access(booking: Booking, user: User | None, token: str | None) -> bool:
+    return (user is not None and booking.guest_user_id == user.id) or bool(
+        token
+        and booking.access_token_hash
+        and secrets.compare_digest(booking.access_token_hash, token_hash(token))
+    )
+
+
+@router.post("", response_model=CreateBookingOut)
+def create_booking(
+    body: CreateBookingIn, user: OptionalUser, db: DbSession, request: IdempotentRequest
+):
+    def create() -> CreateBookingOut:
+        offer = db.get(Offer, body.offer_id, with_for_update=True, populate_existing=True)
+        if not offer or not offer.is_active:
+            raise HTTPException(404, "Offer not found")
+        if body.instant_book:
+            if user is None:
+                raise HTTPException(401, "Sign in to use Instant Book")
+            if not instant_book_eligible(db, user):
+                raise HTTPException(
+                    403, "Instant Book requires verified identity and a verified nautical CV"
+                )
+        guest_name = (
+            user.full_name
+            if body.instant_book and user is not None
+            else (body.guest_name or "").strip()
+        )
+        if not guest_name:
+            raise HTTPException(422, "Guest name is required for a booking request")
+        _assert_bookable(db, offer)
+
+        booking_token = secrets.token_urlsafe(32)
+        demo = body.simulation and offer.owner_id is None
+        try:
+            booking, escrow = create_booking_with_escrow(
+                db,
+                booking_id=f"bkg_{uuid.uuid4().hex}",
+                offer_id=offer.id,
+                guest_name=guest_name,
+                guest_user_id=user.id if user is not None else None,
+                instant_book=body.instant_book,
+                simulation=demo,
+                booking_status=BookingStatus.confirmed
+                if demo or body.instant_book
+                else BookingStatus.pending,
+                capture_trigger=body.capture_trigger,
+                berths_reserved=body.seats_requested,
+                start_date=body.start_date,
+                end_date=body.end_date,
+                access_token_hash=token_hash(booking_token),
+                expected_total_amount_cents=body.expected_total_amount_cents,
+            )
+        except (BerthCapacityError, BookingPeriodConflict) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except OfferValidationError as exc:
+            raise HTTPException(422, exc.message) from exc
+        except IntegrityError as exc:
+            if getattr(exc.orig, "sqlstate", None) == "23P01":
+                raise HTTPException(409, "The selected dates are already reserved.") from exc
+            raise
+        assert escrow.base_amount_cents is not None
+        assert escrow.psp_fee_cents is not None and escrow.naviboat_fee_cents is not None
+        pricing = price_breakdown(
+            escrow.base_amount_cents,
+            escrow.psp_fee_cents,
+            escrow.naviboat_fee_cents,
+        )
+        return CreateBookingOut(
+            **_view(db, booking, offer, escrow).model_dump(),
+            pricing=PriceBreakdownOut(**pricing.as_dict()),
+            booking_token=booking_token,
+        )
+
+    return idempotent(db, request, user, create)
+
+
+@router.get("/{booking_id}", response_model=BookingView)
+def get_booking(
+    booking_id: str, user: OptionalUser, db: DbSession, booking_token: BookingToken = None
+):
+    booking, offer, escrow = _booking_context(db, booking_id, lock=False)
+    if not (_manage(offer, user) or _guest_access(booking, user, booking_token)):
+        raise HTTPException(404, "Booking not found.")
+    return _view(db, booking, offer, escrow)
 
 
 @router.post("/{booking_id}/confirm", response_model=BookingOut)
-def confirm_booking(booking_id: str, user: CurrentUser, db: Session = Depends(get_db)):
-    booking = db.get(Booking, booking_id, with_for_update=True)
-    if booking is None:
-        raise HTTPException(status_code=404, detail="Booking not found")
-    offer = db.get(Offer, booking.offer_id, with_for_update=True)
-    if offer is None or not may_manage_offer(offer, user):
-        raise HTTPException(status_code=404, detail="Booking not found")
-    if booking.status == BookingStatus.confirmed:
-        return booking
-    if booking.status != BookingStatus.pending or not offer.is_active:
-        raise HTTPException(status_code=409, detail="Booking request cannot be confirmed")
-    _assert_bookable(db, offer)
-    booking.status = BookingStatus.confirmed
-    db.commit()
-    return booking
+def confirm_booking(booking_id: str, user: CurrentUser, db: DbSession, request: IdempotentRequest):
+    def confirm() -> BookingOut:
+        booking, offer, _ = _booking_context(db, booking_id, lock=True)
+        if not may_manage_offer(offer, user):
+            raise HTTPException(404, "Booking not found")
+        if booking.status != BookingStatus.confirmed:
+            if booking.status != BookingStatus.pending or not offer.is_active:
+                raise HTTPException(409, "Booking request cannot be confirmed")
+            _assert_bookable(db, offer)
+            booking.status = BookingStatus.confirmed
+        return BookingOut.model_validate(booking)
+
+    return idempotent(db, request, user, confirm)
 
 
-@router.post("/escrow/{escrow_id}/departure", response_model=EscrowOut)
-def capture_on_departure(escrow_id: str, db: Session = Depends(get_db)):
-    try:
-        escrow = on_leg_departure(db, escrow_id)
-    except EscrowTransitionError as e:
-        raise HTTPException(status_code=400, detail=e.message) from e
-    return EscrowOut(
-        id=escrow.id,
-        booking_id=escrow.booking_id,
-        status=escrow.status.value,
-        capture_trigger=escrow.capture_trigger.value,
-        authorized_amount_eur=escrow.authorized_amount_eur,
-        captured_at=escrow.captured_at.isoformat() if escrow.captured_at else None,
-    )
+@router.post("/escrow/{escrow_id}/{event}", response_model=EscrowOut)
+def escrow_event(
+    escrow_id: str,
+    event: EscrowEvent,
+    user: OptionalUser,
+    db: DbSession,
+    request: IdempotentRequest,
+):
+    def progress() -> EscrowOut:
+        booking_id = db.scalar(
+            select(EscrowAuthorization.booking_id).where(EscrowAuthorization.id == escrow_id)
+        )
+        if booking_id is None:
+            raise HTTPException(404, "Escrow not found.")
+        booking, offer, escrow = _booking_context(db, booking_id, lock=True)
+        guest = _guest_access(booking, user, request.token)
+        if not (
+            _manage(offer, user)
+            or (
+                guest and (booking.simulation or event in {EscrowEvent.cancel, EscrowEvent.dispute})
+            )
+        ):
+            raise HTTPException(404, "Escrow not found.")
+        try:
+            apply_escrow_event(db, offer, escrow, event)
+        except EscrowTransitionError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return EscrowOut.model_validate(escrow)
+
+    return idempotent(db, request, user, progress)
 
 
-@router.post("/escrow/{escrow_id}/arrival", response_model=EscrowOut)
-def capture_on_arrival(escrow_id: str, db: Session = Depends(get_db)):
-    try:
-        escrow = on_leg_arrival(db, escrow_id)
-    except EscrowTransitionError as e:
-        raise HTTPException(status_code=400, detail=e.message) from e
-    return EscrowOut(
-        id=escrow.id,
-        booking_id=escrow.booking_id,
-        status=escrow.status.value,
-        capture_trigger=escrow.capture_trigger.value,
-        authorized_amount_eur=escrow.authorized_amount_eur,
-        captured_at=escrow.captured_at.isoformat() if escrow.captured_at else None,
-    )
+@router.post("/{booking_id}/cash-box/items", response_model=CostShareItemOut, status_code=201)
+def post_cash_box_item(
+    booking_id: str,
+    body: CostShareItemIn,
+    user: CurrentUser,
+    db: DbSession,
+    request: IdempotentRequest,
+):
+    def add() -> CostShareItemOut:
+        _, offer, _ = _booking_context(db, booking_id, lock=True)
+        if not _manage(offer, user):
+            raise HTTPException(404, "Booking not found.")
+        try:
+            return _cash_item(add_cash_box_item(db, offer, **body.model_dump()))
+        except OfferValidationError as exc:
+            raise HTTPException(409, exc.message) from exc
+
+    return idempotent(db, request, user, add, status_code=201)
 
 
-@router.post("/escrow/{escrow_id}/release", response_model=EscrowOut)
-def release_escrow(escrow_id: str, db: Session = Depends(get_db)):
-    try:
-        escrow = release_after_payout_window(db, escrow_id)
-    except EscrowTransitionError as e:
-        raise HTTPException(status_code=400, detail=e.message) from e
-    return EscrowOut(
-        id=escrow.id,
-        booking_id=escrow.booking_id,
-        status=escrow.status.value,
-        capture_trigger=escrow.capture_trigger.value,
-        authorized_amount_eur=escrow.authorized_amount_eur,
-        captured_at=escrow.captured_at.isoformat() if escrow.captured_at else None,
-        released_at=escrow.released_at.isoformat() if escrow.released_at else None,
-    )
+@router.post("/{booking_id}/invoice", response_model=InvoiceOut)
+def post_invoice(booking_id: str, user: OptionalUser, db: DbSession, request: IdempotentRequest):
+    def issue() -> InvoiceOut:
+        booking, offer, escrow = _booking_context(db, booking_id, lock=True)
+        if not (_manage(offer, user) or _guest_access(booking, user, request.token)):
+            raise HTTPException(404, "Booking not found.")
+        try:
+            return _invoice_view(escrow, generate_invoice(db, escrow, offer))
+        except OfferValidationError as exc:
+            raise HTTPException(409, exc.message) from exc
+
+    return idempotent(db, request, user, issue)

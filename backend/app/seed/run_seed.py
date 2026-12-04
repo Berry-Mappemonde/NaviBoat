@@ -215,6 +215,22 @@ def _seed_atlantic_hop_voyage(db: Session) -> None:
 
 
 def _seed_sample_offers(db: Session) -> None:
+    cabin_voyage = "voyage-caribbean-cabin"
+    cabin_leg = "leg-caribbean-cabin-01"
+    if db.get(VoyageLeg, cabin_leg) is None:
+        voyage = Voyage(id=cabin_voyage, title="Antigua to Miami cabin passage")
+        voyage.legs.append(
+            VoyageLeg(
+                id=cabin_leg,
+                leg_index=0,
+                origin_port_id="port-antigua",
+                dest_port_id="port-miami",
+                berths_total=2,
+                berths_left=2,
+            )
+        )
+        db.add(voyage)
+        db.flush()
     samples = [
         (
             "offer-bareboat-split",
@@ -287,7 +303,11 @@ def _seed_sample_offers(db: Session) -> None:
         ins,
         deposit,
     ) in samples:
-        if db.get(Offer, oid):
+        existing = db.get(Offer, oid)
+        if existing:
+            if oid == "offer-cabin-caribbean" and existing.voyage_leg_id is None:
+                existing.voyage_id = cabin_voyage
+                existing.voyage_leg_id = cabin_leg
             continue
         offer = Offer(
             id=oid,
@@ -296,6 +316,8 @@ def _seed_sample_offers(db: Session) -> None:
             title=title,
             origin_port_id=origin,
             dest_port_id=dest,
+            voyage_id=cabin_voyage if otype == OfferType.cabin else None,
+            voyage_leg_id=cabin_leg if otype == OfferType.cabin else None,
             base_amount_cents=eur_to_cents(price),
             daily_cost_cap_per_person_cents=(
                 eur_to_cents(daily_cap) if daily_cap is not None else None
