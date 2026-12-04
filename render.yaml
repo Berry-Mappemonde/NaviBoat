@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+projects:
+  - name: NaviBoat
+    environments:
+      - name: Production
+        services:
+          - name: naviboat-api
+            type: pserv
+            runtime: docker
+            plan: starter
+            region: frankfurt
+            dockerContext: .
+            dockerfilePath: ./backend/Dockerfile
+            autoDeployTrigger: "off"
+            envVars:
+              - key: PORT
+                value: "8000"
+              - key: NAVIBOAT_JWT_SECRET
+                generateValue: true
+              - key: NAVIBOAT_DATABASE_URL
+                fromDatabase:
+                  name: naviboat-db
+                  property: connectionString
+              - key: FORWARDED_ALLOW_IPS
+                value: "*"
+          - name: naviboat
+            type: web
+            runtime: docker
+            plan: starter
+            region: frankfurt
+            dockerContext: .
+            dockerfilePath: ./frontend/Dockerfile
+            autoDeployTrigger: "off"
+            healthCheckPath: /api/health
+            envVars:
+              - key: PORT
+                value: "8080"
+              - key: NAVIBOAT_API_UPSTREAM
+                fromService:
+                  type: pserv
+                  name: naviboat-api
+                  property: hostport
+              - key: NAVIBOAT_SITE_SCHEME
+                value: https
+        databases:
+          - name: naviboat-db
+            plan: basic-256mb
+            region: frankfurt
+            postgresMajorVersion: "17"
+            ipAllowList: []

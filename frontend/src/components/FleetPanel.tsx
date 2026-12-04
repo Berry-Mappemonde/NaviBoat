@@ -336,10 +336,22 @@ export function FleetPanel({ api, fleetEnabled }: { api: AccountApi; fleetEnable
           <label>Vessel name<input name="name" required maxLength={200} defaultValue={v?.name} /></label>
           <label>Registration number<input name="registration" required maxLength={128} defaultValue={v?.registration_number} /></label>
           <label>Flag state (two letters)<input name="flag" required pattern="[A-Za-z]{2}" maxLength={2} defaultValue={v?.flag_state} /></label>
+          <label>Length in metres<input name="length_m" type="number" min="0.1" max="200" step="0.1"
+            defaultValue={typeof v?.metadata?.length_m === "number" ? v.metadata.length_m : undefined} /></label>
+          <label>Cabins<input name="cabins" type="number" min="0" max="100"
+            defaultValue={typeof v?.metadata?.cabins === "number" ? v.metadata.cabins : undefined} /></label>
+          <label>Capacity (people)<input name="capacity" type="number" min="1" max="1000"
+            defaultValue={typeof v?.metadata?.capacity === "number" ? v.metadata.capacity : undefined} /></label>
         </>}
         save={(form, v) => {
+          const metadata = { ...v?.metadata };
+          for (const field of ["length_m", "cabins", "capacity"]) {
+            const value = text(form, field);
+            if (value) metadata[field] = Number(value);
+            else delete metadata[field];
+          }
           const body = { name: text(form, "name"), registration_number: text(form, "registration"),
-            flag_state: text(form, "flag").toUpperCase(), metadata: v?.metadata ?? {} };
+            flag_state: text(form, "flag").toUpperCase(), metadata };
           return v ? api.vessels.replace(v.id, body) : api.vessels.create(body);
         }} archive={api.vessels.archive} />
       <RecordSection<Credential> heading="Skipper credentials" singular="credential" records={credentials} reload={reload}

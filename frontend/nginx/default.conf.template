@@ -1,0 +1,31 @@
+server {
+    listen ${PORT};
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    client_max_body_size 10m;
+
+    location /api/ {
+        proxy_pass http://${NAVIBOAT_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto ${NAVIBOAT_SITE_SCHEME};
+        proxy_read_timeout 45s;
+        proxy_buffering off;
+    }
+
+    location ~ ^/(?:agent-manifest\.json|links\.json|site-actions\.js|agent-runtime\.js|agent-mcp\.json|naviboat\.(?:hocon|network\.json)|\.well-known/nsdeploy(?:-agent)?\.json)$|^/(?:runtime|bridge)/ {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Access-Control-Allow-Origin "*" always;
+        add_header Access-Control-Allow-Methods "GET, HEAD, OPTIONS" always;
+        add_header Access-Control-Allow-Headers "*" always;
+        if ($request_method = OPTIONS) { return 204; }
+        try_files $uri =404;
+    }
+
+    location / {
+        include /etc/nginx/conf.d/security-headers.inc;
+        try_files $uri $uri/ /index.html;
+    }
+}

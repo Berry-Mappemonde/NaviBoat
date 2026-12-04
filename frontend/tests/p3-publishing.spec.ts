@@ -88,6 +88,9 @@ test("publish a Mode B cabin", async ({ page, browser }) => {
   await page.getByLabel("Vessel name").fill(vessel);
   await page.getByLabel("Registration number").fill(`FR-${suffix}`);
   await page.getByLabel("Flag state (two letters)").fill("FR");
+  await page.getByLabel("Length in metres").fill("12.8");
+  await page.getByLabel("Cabins", { exact: true }).fill("3");
+  await page.getByLabel("Capacity (people)").fill("6");
   await page.getByRole("button", { name: "Save vessel" }).click();
   await expect(page.getByText(vessel, { exact: true })).toBeVisible();
 
@@ -156,6 +159,13 @@ test("publish a Mode B cabin", async ({ page, browser }) => {
   await page.getByRole("button", { name: "View published offer" }).click();
   const details = page.getByRole("region", { name: "Offer details", exact: true });
   await expect(details.getByRole("heading", { name: title })).toBeVisible();
+  await expect(details.getByText("12.8 m", { exact: true })).toBeVisible();
+  await expect(details.getByText("6 people", { exact: true })).toBeVisible();
+  const badges = details.getByRole("list", { name: "Commercial evidence" });
+  await expect(badges.getByRole("listitem")).toHaveText([
+    "Commercial-use vessel verified", "Passenger liability insurance verified",
+    "Professional skipper credential verified",
+  ]);
   await expect(details.getByText("Policy on file", { exact: true })).toBeVisible();
   await expect(details.getByText(/Mode B/).first()).toBeVisible();
 });

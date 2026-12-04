@@ -1,3 +1,11 @@
+"""Seed the demonstration catalogue and publish the sourced expedition headline.
+
+The official Berry-Mappemonde distance (38,747 nm), departure (15 May 2027),
+and crew size (6) come from the expedition and its NAVIGUIDE snapshot. The
+showcase legs and ETAs are planning data. Berth inventory, rental examples,
+compliance declarations, cost-sharing items, deposits and PSP fees are demo values.
+"""
+
 import json
 
 from sqlalchemy.orm import Session
@@ -72,6 +80,7 @@ def _seed_tariff(db: Session) -> None:
     existing = db.query(TariffConfig).filter(TariffConfig.effective_to.is_(None)).first()
     if existing:
         return
+    # Display estimated PSP charges plus the launch tariff of one EUR cent.
     db.add(
         TariffConfig(
             naviboat_fee_cents=1,
@@ -103,7 +112,7 @@ def _seed_berry_voyage(db: Session) -> None:
             offer_type=OfferType.voyage_leg,
             legal_mode=LegalMode.co_navigation,
             title=f"Berry-Mappemonde — leg {idx + 1} ({origin.name} → {dest.name})",
-            description="Crew berth on a Mode A co-navigation leg with capped cost-sharing.",
+            description="Demo crew berth with estimated Mode A capped cost sharing.",
             origin_port_id=leg.origin_port_id,
             dest_port_id=leg.dest_port_id,
             voyage_id=voyage.id,
@@ -314,6 +323,7 @@ def _seed_sample_offers(db: Session) -> None:
             offer_type=otype,
             legal_mode=lmode,
             title=title,
+            description="Demo listing with estimated pricing, deposit and sample declarations.",
             origin_port_id=origin,
             dest_port_id=dest,
             voyage_id=cabin_voyage if otype == OfferType.cabin else None,

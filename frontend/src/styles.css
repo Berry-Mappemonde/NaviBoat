@@ -57,6 +57,15 @@ header p {
   font-size: 0.8rem;
 }
 
+.verification-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  align-items: center;
+  list-style: none;
+}
+
 .layout {
   flex: 1;
   display: grid;

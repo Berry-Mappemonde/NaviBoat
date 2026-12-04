@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import time
 from hashlib import sha256
 from typing import Any, Literal
@@ -23,6 +24,16 @@ router = APIRouter(prefix="/agent", tags=["agent"])
 MAX_BODY_BYTES = 64 * 1024
 MAX_PROVIDER_BYTES = 256 * 1024
 MAX_OUTPUT_TOKENS = 768
+OFFER_ID = re.compile(
+    r"\b(offer-[\w:-]+|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\b", re.I | re.ASCII
+)
+PEER_REQUESTS = {
+    "naviguide_partner": ("naviguide", "Read the published Berry-Mappemonde expedition summary."),
+    "blue_intelligence_partner": (
+        "blue intelligence",
+        "Read the public exclusive economic zones for Martinique.",
+    ),
+}
 
 
 class FunctionArguments(BaseModel):
@@ -126,22 +137,47 @@ def reserve_quota(db: Session, address: str, tokens: int, now: int) -> tuple[str
     return None
 
 
-def offline_result(content: object) -> str:
-    prefix = "Offline assistant · data returned by NaviBoat:"
-    if not isinstance(content, str):
-        return f"{prefix} No readable tool result."
+def tool_result(message: ModelMessage) -> dict[str, Any]:
     try:
-        data = json.loads(content)
-    except ValueError:
-        return f"{prefix} {content[:600]}"
-    if not isinstance(data, dict):
-        return f"{prefix} No readable tool result."
+        data = json.loads(message.content or "")
+    except (ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def offline_result(message: ModelMessage) -> str:
+    prefix = "Offline assistant"
+    data = tool_result(message)
+    if data.get("status") == "cancelled":
+        return f"{prefix} · You cancelled the action."
     nested = data.get("text")
     if isinstance(nested, str):
         return nested[:6000]
     value = data.get("result")
     if not isinstance(value, dict):
-        return f"{prefix} No readable tool result."
+        return f"{prefix} · {(message.content or 'No readable tool result.')[:600]}"
+    if value.get("ok") is False:
+        return f"{prefix} · {str(value.get('reason', 'The site refused the request.'))[:450]}"
+    if value.get("simulation") is True and value.get("status") == "confirmed":
+        return f"{prefix} · Demo booking receipt {value.get('booking_id')}. No payment."
+    prices = {"base_amount_cents", "psp_fee_cents", "total_amount_cents"}
+    if (
+        message.name == "website_quote_price"
+        and value.get("naviboat_fee_cents") == 1
+        and prices <= value.keys()
+    ):
+        return (
+            f"{prefix} · {value['base_amount_cents']} EUR cents + "
+            f"{value['psp_fee_cents']} EUR cents estimated PSP fee + EUR 0.01 NaviBoat fee. "
+            f"Total {value['total_amount_cents']} EUR cents."
+        )
+    if message.name == "website_get_voyage_summary" and isinstance(
+        value.get("officialTotalNm"), (int, float)
+    ):
+        return (
+            f"{prefix} · NAVIGUIDE · {value['officialTotalNm']:,} nm, "
+            f"departure {value.get('officialDeparture', 'unavailable')}."
+        )
     if isinstance(value.get("offers"), list):
         rows = [
             f"{item['title']} ({item['id']})"
@@ -150,42 +186,133 @@ def offline_result(content: object) -> str:
         ]
     elif isinstance(value.get("legs"), list):
         rows = [
-            f"Leg {leg['leg_index']}: {leg['origin_port_id']} → {leg['dest_port_id']}"
+            f"Leg {leg['leg_index'] + 1}: {leg['origin_port_id']} → {leg['dest_port_id']}"
             for leg in value["legs"]
             if isinstance(leg, dict)
-            and {"leg_index", "origin_port_id", "dest_port_id"} <= leg.keys()
+            and isinstance(leg.get("leg_index"), int)
+            and {"origin_port_id", "dest_port_id"} <= leg.keys()
         ]
     else:
-        return f"{prefix} {str(value.get('reason', 'No matching record.'))[:600]}"
-    return f"{prefix}\n" + ("\n".join(rows)[:5500] or "No matching records.")
+        return f"{prefix} · {json.dumps(value, ensure_ascii=False)[:2800]}"
+    return f"{prefix} · data returned by NaviBoat:\n" + (
+        "\n".join(rows)[:5500] or "No matching records."
+    )
+
+
+def offline_offer_step(
+    messages: list[ModelMessage], available: set[str], prompt: str, tail: ModelMessage
+) -> dict[str, Any] | None:
+    match = OFFER_ID.search(prompt)
+    if not match:
+        return None
+    offer_id = match[0]
+    text = prompt.lower()
+    reserve = text.startswith("reserve demo ")
+    seats = re.search(r"\bfor (\d{1,9}) (?:seats?|berths?)\b", text, re.ASCII)
+    count = int(seats[1]) if seats else 1
+    if count < 1:
+        return {"content": "Enter a positive seat count."}
+    args: dict[str, str | int] = {"offer_id": offer_id}
+
+    if tail.role == "user" and text.startswith("quote ") and "website_quote_price" in available:
+        return tool_call("website_quote_price", {**args, "seats_requested": count})
+    if tail.role == "user" and "website_get_offer" in available:
+        return tool_call("website_get_offer", args)
+    if tail.name == "website_get_offer" and tool_result(tail).get("status") == "succeeded":
+        if text.startswith("check compliance ") and "website_check_compliance" in available:
+            return tool_call("website_check_compliance", args)
+        if (reserve or text.startswith("quote ")) and "website_quote_price" in available:
+            return tool_call("website_quote_price", {**args, "seats_requested": count})
+    if not (reserve and tail.name == "website_quote_price" and "website_reserve_demo" in available):
+        return None
+
+    quote = tool_result(tail).get("result")
+    offer = next(
+        (tool_result(item).get("result") for item in messages if item.name == "website_get_offer"),
+        None,
+    )
+    if not isinstance(offer, dict) or offer.get("id") != offer_id or not offer.get("demo_eligible"):
+        return {"content": "Select a NaviBoat demo offer before reserving."}
+    legal_mode = offer.get("legal_mode")
+    if legal_mode not in ("co_navigation", "commercial_charter") or not isinstance(quote, dict):
+        return None
+    if quote.get("legal_mode") != legal_mode:
+        return None
+    total = quote.get("total_amount_cents")
+    if type(total) is not int or not 1 <= total <= 2**53 - 1:
+        return None
+    args.update(legal_mode=legal_mode, seats_requested=count, expected_total_amount_cents=total)
+    if offer.get("offer_type") in ("bareboat", "skippered_charter"):
+        dates = re.search(r"\bfrom (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})\b", text)
+        if dates is None:
+            return {"content": "Add rental dates using from YYYY-MM-DD to YYYY-MM-DD."}
+        args.update(start_date=dates[1], end_date=dates[2])
+    return tool_call("website_reserve_demo", args)
 
 
 def offline_completion(body: ModelRequest) -> dict[str, Any]:
-    """A small deterministic local demo. Facts still come from registered read tools."""
+    """Deterministic commands use the same site actions and approvals as the hosted model."""
     available = {tool.function.name for tool in body.tools}
     tail = body.messages[-1]
+    turn = max((i for i, item in enumerate(body.messages) if item.role == "user"), default=0)
+    prompt = (body.messages[turn].content or "").strip()
+    text = prompt.lower()
+    if text.startswith(("get offer ", "quote ", "reserve demo ", "check compliance ")):
+        step = offline_offer_step(body.messages[turn:], available, prompt, tail)
+        if step is not None:
+            return step
+        target = "compliance_specialist" if text.startswith("check ") else "offers_specialist"
+        if tail.role == "user" and target in available and OFFER_ID.search(prompt):
+            return tool_call(target, {"request": prompt})
     if tail.role == "tool":
-        return {"content": offline_result(tail.content)}
-    text = (tail.content or "").lower()
-    target = "voyages_specialist" if "voyage" in text or "legs" in text else "offers_specialist"
-    if target in available:
-        return tool_call(target, {"request": tail.content or ""})
-    if "website_list_voyage_legs" in available and target == "voyages_specialist":
-        return tool_call("website_list_voyage_legs", {})
-    if "website_search_offers" in available and any(word in text for word in ("offer", "search")):
-        filters = {}
-        if "mode a" in text:
-            filters["legal_mode"] = "co_navigation"
-        elif "mode b" in text:
-            filters["legal_mode"] = "commercial_charter"
-        return tool_call("website_search_offers", filters)
+        return {"content": offline_result(tail)}
+    if text.startswith("ask "):
+        for name, (label, question) in PEER_REQUESTS.items():
+            if name in available and re.match(rf"ask {label}(?:\s|[.!?]|$)", text):
+                return tool_call(name, {"request": question})
+        return {"content": "Peer policy refused this destination. Choose a listed partner."}
+    if "website_get_voyage_summary" in available and "expedition summary" in text:
+        return tool_call("website_get_voyage_summary", {})
+    if "website_list_zones" in available and "zones for martinique" in text:
+        return tool_call("website_list_zones", {"q": "Martinique"})
+    if text.startswith("read port "):
+        if "voyages_specialist" in available:
+            return tool_call("voyages_specialist", {"request": prompt})
+        if "website_get_port_context" in available:
+            return tool_call(
+                "website_get_port_context", {"port_id": prompt.split(" ", 2)[2].strip()}
+            )
+    if text.startswith("list ") and any(word in text for word in ("voyage", "legs")):
+        if "voyages_specialist" in available:
+            return tool_call("voyages_specialist", {"request": prompt})
+        if "website_list_voyage_legs" in available:
+            return tool_call("website_list_voyage_legs", {})
+    if text.startswith(("search ", "find offers")):
+        if "offers_specialist" in available:
+            return tool_call("offers_specialist", {"request": prompt})
+        if "website_search_offers" in available:
+            filters: dict[str, str | int] = {}
+            if "mode a" in text:
+                filters["legal_mode"] = "co_navigation"
+            elif "mode b" in text:
+                filters["legal_mode"] = "commercial_charter"
+            for label, offer_type in (
+                ("bareboat", "bareboat"),
+                ("skippered", "skippered_charter"),
+                ("cabin", "cabin"),
+                ("leg", "voyage_leg"),
+            ):
+                if label in text:
+                    filters["offer_type"] = offer_type
+                    break
+            return tool_call("website_search_offers", filters)
     return {
-        "content": "Offline assistant. Try “Search offers” or “List voyage legs”. "
-        "Use AI model settings for other requests."
+        "content": "Offline assistant. Try “Search offers”, “List voyage legs” or “Quote” "
+        "followed by an offer ID."
     }
 
 
-def tool_call(name: str, arguments: dict[str, str]) -> dict[str, Any]:
+def tool_call(name: str, arguments: dict[str, str | int]) -> dict[str, Any]:
     return {
         "tool_calls": [
             {

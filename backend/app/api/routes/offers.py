@@ -1,14 +1,25 @@
+from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbSession, OptionalUser, require_roles
+from app.models.compliance import Vessel
 from app.models.enums import LegalMode, OfferType, UserRole
 from app.models.offer import Offer
 from app.models.user import User
-from app.schemas.common import OfferCreate, OfferDetailOut, OfferOut, OfferUpdate
+from app.schemas.common import (
+    CommercialVerification,
+    OfferCreate,
+    OfferDetailOut,
+    OfferOut,
+    OfferUpdate,
+    PublicVessel,
+    RentalAvailability,
+)
+from app.services.escrow import WHOLE_BOAT, BookingPeriodConflict, check_rental_period
 from app.services.offers import (
     LegalModeImmutableError,
     create_offer,
@@ -17,6 +28,10 @@ from app.services.offers import (
     update_offer,
 )
 from app.services.validation import (
+    INSURANCE_EVIDENCE_REQUIRED,
+    NUC_EVIDENCE_REQUIRED,
+    SKIPPER_EVIDENCE_REQUIRED,
+    SKIPPERED_TYPES,
     OfferValidationError,
     commercial_evidence,
     validate_offer_compliance,
@@ -107,7 +122,55 @@ def _visible_offer(db: DbSession, user: OptionalUser, offer_id: str) -> Offer:
 
 @router.get("/{offer_id}", response_model=OfferDetailOut)
 def get_offer(offer_id: str, db: DbSession, user: OptionalUser):
-    return _visible_offer(db, user, offer_id)
+    offer = _visible_offer(db, user, offer_id)
+    detail = OfferDetailOut.model_validate(offer)
+    if offer.legal_mode == LegalMode.commercial_charter and offer.owner_id is not None:
+        errors, vessel, _, _ = commercial_evidence(db, offer)
+        detail.commercial_verification = CommercialVerification(
+            nuc=NUC_EVIDENCE_REQUIRED not in errors,
+            insurance=INSURANCE_EVIDENCE_REQUIRED not in errors,
+            skipper=(
+                SKIPPER_EVIDENCE_REQUIRED not in errors
+                if offer.offer_type in SKIPPERED_TYPES or offer.skipper_credential_id
+                else None
+            ),
+        )
+    else:
+        vessel = db.get(Vessel, offer.vessel_id) if offer.vessel_id else None
+    if vessel and vessel.owner_id == offer.owner_id and vessel.archived_at is None:
+        length = vessel.vessel_metadata.get("length_m")
+        cabins = vessel.vessel_metadata.get("cabins")
+        capacity = vessel.vessel_metadata.get("capacity")
+        detail.vessel = PublicVessel(
+            name=vessel.name,
+            flag_state=vessel.flag_state,
+            length_m=length if type(length) in (int, float) and 0 < length <= 200 else None,
+            cabins=cabins if type(cabins) is int and 0 <= cabins <= 100 else None,
+            capacity=capacity if type(capacity) is int and 0 < capacity <= 1_000 else None,
+        )
+    return detail
+
+
+@router.get("/{offer_id}/availability", response_model=RentalAvailability)
+def rental_availability(
+    offer_id: str,
+    start_date: date,
+    end_date: date,
+    db: DbSession,
+    user: OptionalUser,
+    response: Response,
+):
+    offer = _visible_offer(db, user, offer_id)
+    if offer.offer_type not in WHOLE_BOAT or not offer.is_active:
+        raise HTTPException(422, "Select an active whole-boat rental to check dates.")
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        check_rental_period(db, offer, start_date, end_date)
+    except BookingPeriodConflict as exc:
+        return RentalAvailability(available=False, reason=str(exc))
+    except OfferValidationError as exc:
+        raise HTTPException(422, exc.message) from exc
+    return RentalAvailability(available=True)
 
 
 @router.get("/{offer_id}/compliance")

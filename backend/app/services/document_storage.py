@@ -22,7 +22,9 @@ def _signature(document: Document, actor_id: str, method: TransferMethod, expire
         f"document-transfer:v1:{document.storage_key}:{document.sha256}:"
         f"{actor_id}:{method}:{expires}"
     )
-    return hmac.new(settings.jwt_secret.encode(), message.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(
+        settings.jwt_secret.get_secret_value().encode(), message.encode(), hashlib.sha256
+    ).hexdigest()
 
 
 def sign_transfer(document: Document, actor_id: str, method: TransferMethod) -> SignedTransfer:

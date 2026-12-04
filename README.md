@@ -1,98 +1,102 @@
 # NaviBoat
 
-**NaviBoat** is the “Uber of circumnavigation”: a multi-leg voyage marketplace that connects skippers, crew, and—where applicable—cabin or hull renters, one leg at a time.
+NaviBoat is a map-first marketplace for bareboat rentals, skippered charters, cabins and individual legs of multi-stop voyages. The Berry-Mappemonde showcase publishes the expedition’s official **38,747 nautical miles**, **15 May 2027** departure and **crew of six**. The displayed leg itinerary is a demonstration plan. Availability, participant costs, deposits, PSP fees and seeded compliance declarations are simulation data.
 
-This is not a SamBoat clone. The boat-rental market is already consolidated (Click&Boat Group, SamBoat / Dream Yacht Group, Boatsetter × GetMyBoat merger). NaviBoat stands out through **legs as first-class segments**, skipper ↔ crew matching, a smart nautical map, formalities and weather per stop, and **escrow captured at the start of each leg**. From Phase 1, the product covers the full spectrum: bare hull, skippered charter, cabin, and long-cruise legs.
+## Architecture
 
-## Synergy with existing assets
+| Layer | Implementation |
+| --- | --- |
+| Marketplace | React, TypeScript, Vite and Leaflet. Live search filters combine offer type, legal mode, skipper service, port, dates and berths. Offer sheets display commercial evidence and selected-date availability. |
+| API and storage | FastAPI, SQLAlchemy and Alembic. PostgreSQL/PostGIS stores transactional and geospatial data in production. SQLite supports local development. PostGIS viewport queries and vector tiles serve catalogue and map overlays. |
+| Identity and trust | JWT accounts and role checks cover publishers, guests and compliance reviewers. Owners attach vessel, professional skipper and insurance evidence. Booking participants sign contracts, record condition photos, exchange messages and submit separate reviews. |
+| Ledger | Prices, PSP fees, deposits, cash-box entries, escrow movements and invoices use integer cents. The launch quote adds the estimated PSP cost and **EUR 0.01** to the booking amount. The payment adapter and escrow used in the challenge are simulated. |
+| Partner data | Blue Intelligence provides read-only marina, port-of-entry and EEZ data. NAVIGUIDE provides the read-only showcase route and official voyage metadata. NaviBoat has a bundled route snapshot for degraded operation. |
+| Agentic layer | Open Agentic Web Challenge (OAWC) MVP Profile 0.2. The static manifest publishes the network, named peers and site actions. The browser runs the local graph, requires consent before calling either named partner and asks for approval before a demo reservation. |
 
-NaviBoat builds on blocks already created by Clément Filisetti (NAVIGUIDE / Blue Intelligence / Berry-Mappemonde):
+**Mode A · co-navigation.** The skipper pays an equal share. The ship’s cash box keeps a capped per-person daily contribution, with zero profit and no deposit. A settlement records actual shared costs and any regularization. Documentation and API responses flag Mode A explicitly.
 
-- **Blue Intelligence**: 31,780 marinas, 4,195 marine protected areas (MPAs), 285 EEZs, to anchor each leg to a real port and flag sensitive zones.
-- **NAVIGUIDE Simulator**: ocean routing, weather, and port briefs, to give each leg a weather window and ETA.
-- **BI Escales**: authorization then conditional capture at departure of a watch or arrival at a port of call.
+**Mode B · commercial charter.** A charter lists the applicable NUC or flag-equivalent evidence, passenger liability insurance and professional skipper credential. Whole-boat reservations exclude overlapping date ranges per listing. Seat-based charter bookings use the leg’s berth inventory. The deposit hold sits outside the quote. The commercial contract, official weather cancellation clause, condition reports and escrow lifecycle are tied to the booking.
 
-Target stack for the MVP: FastAPI, PostgreSQL/PostGIS, React/Leaflet, Stripe Connect.
+The P8 interoperability record describes the pinned OAWC specification, site actions and consent boundaries. The P9 report records release checks, browser evidence and remaining deployment steps. [P8 interoperability](docs/P8_VALIDATION.md) · [P9 validation](docs/P9_VALIDATION.md) · [Product decisions](docs/adr-001-arbitrages-mvp.md)
 
-## Documents
+## Local development
 
-- MVP product specification (sourced public analysis, 2 December 2026, Toronto time, UTC−5): [`docs/cahier-des-charges-mvp.md`](docs/cahier-des-charges-mvp.md)
-- Phase 1 decisions recorded on 2 December 2026: [`docs/adr-001-arbitrages-mvp.md`](docs/adr-001-arbitrages-mvp.md)
-- Interactive specification page: [Uber of circumnavigation — MVP product specification](https://cursor.com/canvas/store-44a3dc71-7ec9-4b11-9a75-a8cdae45cc03/6ba72ef5-bb7a-48a0-82ab-04f98226348f)
+Use Python 3.11+ and Node.js 20+. Start the API in one terminal. Startup creates an SQLite database and loads the demo catalogue in development.
 
-The product specification and ADR-001 clearly separate two legal regimes, both open from day one—never mixed in the same listing, price, or invoice:
-
-- **Mode A** — co-navigation / ship’s cash box (strict cost-sharing, zero profit, skipper’s equal share, displayed and audited cap).
-- **Mode B** — commercial (cabin charter or rental, professional skipper, NUC (Navire à Utilisation Commerciale — commercial-use vessel), passenger third-party liability insurance).
-
-## Recorded decisions (ADR-001)
-
-Decisions by Clément Filisetti, 2 December 2026 (Toronto time, UTC−5). Detail, technical impact, and guardrails are in [`docs/adr-001-arbitrages-mvp.md`](docs/adr-001-arbitrages-mvp.md).
-
-1. **Phase 1 product — full hybrid.** The full spectrum, from a functional SamBoat-style copy (whole-boat / bare-hull rental, day trip or cruise) through cabin rental with a professional skipper, to long-cruise and circumnavigation legs. A single typed `Listing` / `Offer` entity (`bareboat`, `skippered_charter`, `cabin`, `voyage_leg`) shares the same map/search engine, calendar, escrow, and reviews.
-2. **Legal framework — Mode A and Mode B open on day 1.** Capped, audited co-navigation on one side; commercial charter (Capitaine 200 / BACPN (Brevet d’aptitude à la conduite des petits navires — small-craft competency certificate), NUC vessel, passenger liability insurance, dematerialized contract) on the other, with explicit separation in schema, UI, and billing.
-3. **Coverage — worldwide + Berry-Mappemonde showcase.** Global map at launch, wired to Blue Intelligence’s 31,780 marinas, 4,195 MPAs, and 285 EEZs. Highlight the official Berry-Mappemonde expedition route (**38,747 nautical miles**, departure **15 May 2027**, **crew of 6**) as the inaugural multi-leg voyage.
-4. **Pricing — cost + €0.01.** Zero platform margin at launch: transparent pass-through of real payment/escrow fees, plus 1 cent NaviBoat fee per transaction, adjustable without refactoring. Acquisition goal: 10–20× cheaper than established marketplaces on the platform take.
-
-Still to be clarified during Phase 1 (outside these four decisions): insurance broker partnership without carrying risk, and detailed legal vehicle (intermediary, licensed PSP, possible ORIAS registration).
-
-## License
-
-Copyright 2026 Association Berry-Mappemonde.
-
-NaviBoat is released under the [Apache License, Version 2.0](LICENSE), the same license as the open agentic web runtime of [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web).
-
-Third-party components keep their own licenses:
-
-- Backend dependencies are MIT, BSD-3-Clause or Unlicense, except `psycopg` (LGPL-3.0-only, used as an unmodified, dynamically imported library) and `hypothesis` (MPL-2.0, tests only).
-- Frontend runtime dependencies: `react`, `react-dom` (MIT), `leaflet` (BSD-2-Clause), and `react-leaflet` with `@react-leaflet/core` (Hippocratic License 2.1, which adds ethical use conditions to the built bundle).
-- Map tiles and data: © OpenStreetMap contributors (ODbL). Blue Intelligence reference data (marinas, marine protected areas, EEZs) keeps the licenses of its upstream sources, including the EEZ dataset license to be reviewed before commercial use.
-
-## Method
-
-Documents in this repository rely only on public sources (help centers, terms of use, press releases, institutional sites). They do not reproduce proprietary code, listing databases, or private APIs.
-
-## MVP — local run
-
-Requirements: **Python 3.11+**, **Node.js 20+**.
-
-### Backend (FastAPI + SQLite dev)
-
-```bash
+```sh
 cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-On startup, the SQLite database is created and seeded (Berry-Mappemonde showcase voyage, sample Mode A / Mode B offers, sample ports compatible with the Blue Intelligence schema). API: `http://127.0.0.1:8000/api/health`.
+Start the frontend in another terminal. Vite proxies `/api` to the API. Set `NAVIBOAT_API_TARGET` if the API runs on a different port.
 
-### PostgreSQL / PostGIS (local)
-
-```bash
-docker compose up -d db
-cd backend
-export NAVIBOAT_DATABASE_URL=postgresql+psycopg://naviboat:naviboat@localhost:5432/naviboat
-python -m alembic upgrade head
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Environment variables (`NAVIBOAT_` prefix): `DATABASE_URL`, `CORS_ORIGINS` (comma-separated list), `PSP_FEE_PERCENT`, `PSP_FEE_FIXED_EUR`. PostGIS CI also runs `.github/workflows/ci-postgis.yml` (Alembic round-trip + pytest on PostgreSQL).
-
-### Frontend (React + Vite + Leaflet)
-
-```bash
+```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-UI: `http://127.0.0.1:5173` (proxy `/api` → backend). No map API key: OpenStreetMap tiles.
+Open [the marketplace](http://localhost:5173). For a built-app check, run `npm run build` and then `npm run preview -- --port 5173 --strictPort` in place of `npm run dev`.
 
-### Tests and build
+To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`, set `NAVIBOAT_DATABASE_URL`, and run `python -m alembic upgrade head` in `backend/` before starting the API. Use separate disposable databases for pytest and browser bookings. The PostgreSQL test fixtures truncate their database. [PostGIS CI](.github/workflows/ci-postgis.yml)
 
-```bash
-cd backend && python -m pytest -q
-cd frontend && npm run typecheck && npm run build
+## How to test without an API key
+
+1. **Browse the marketplace.** In **Explore**, select an offer type and apply filters on the map. Open **Berry-Mappemonde** to explore the voyage legs. On a listing, open **Booking simulation** and choose seats or rental dates. The quote shows the amount, estimated PSP fee and EUR 0.01 NaviBoat fee. Mode B lists the separate simulated deposit. The simulation supports capture, arrival, payout and applicable invoice or cash-box steps.
+2. **Try the participant workflow.** Register a free guest account before booking. The guest and owner accounts use ordinary NaviBoat sign-in for signatures, messaging, condition reports and reviews. Create a disposable PostgreSQL/PostGIS database named `naviboat_p7_browser_<suffix>`, migrate and seed it, then run `PYTHONPATH=. python tests/fixtures/p7_browser.py` from `backend/` with `P7_FIXTURE_RUN` and `P7_HOST_PASSWORD` set. Sign in as `p7-host-<run>@example.com` with that disposable password to confirm the owned offers and exercise the host side. The fleet publishing and reviewer setup uses local roles described in the P3 instructions. [Participant setup](docs/P7_VALIDATION.md#reproduction) · [Publishing setup](docs/P3_VALIDATION.md)
+3. **Use the Agentic Assistant.** Keep **NaviBoat-funded inference** selected. A deployed publisher can set `NAVIBOAT_AGENT_PROVIDER_KEY` on the server. With no server key, the deterministic router handles local site actions and the partner demo using the same in-browser consent and booking review. The visitor needs no API key and pays no fee for these simulations.
+4. **Try the deterministic commands.** Enter a command and let its turn complete before sending the next one.
+
+   | Command | Site action |
+   | --- | --- |
+   | `Search Mode A voyage legs` or `Search Mode B bareboats` | Search the active catalogue and return offer IDs. |
+   | `Get offer offer-berry-leg-01` | Read the selected offer and its pricing basis. |
+   | `List voyage legs` and `Read port port-lorient` | Read the showcase and map context. |
+   | `Check compliance for offer-berry-leg-01` | Read the structural checks for that mode. |
+   | `Quote offer-berry-leg-01 for 1 seat` | Read the integer-cent quote. |
+   | `Reserve demo offer-berry-leg-01 for 1 seat` | Review and approve a simulated booking. |
+   | `Reserve demo offer-bareboat-split from 2027-06-01 to 2027-06-03` | Review a simulated whole-boat rental for the selected dates. |
+   | `Ask NAVIGUIDE for the published expedition summary` or `Ask Blue Intelligence for the Martinique zones` | Review the public question and approve contact with the named partner. Live answers require the corresponding partner deployment. |
+   | `Ask https://unlisted.example/other about the route` | See the destination refused before contact. |
+
+To try **Otari BYOK**, open **AI model settings**, enter an Otari API key and a supported model, and choose **Use my key**. The browser holds the key in tab memory and sends it to the Otari router. Reloading returns to NaviBoat-funded inference. Otari usage follows the visitor’s plan.
+
+## Production configuration
+
+The production Compose file runs Nginx, the FastAPI container and PostGIS. The API runs Alembic before listening. Nginx serves the built application and the public agent artifacts and proxies `/api` over the private container network. The default host binding is `127.0.0.1:8080`. Set `NAVIBOAT_HTTP_PORT` for a different local port.
+
+```sh
+export NAVIBOAT_JWT_SECRET="$(openssl rand -hex 32)"
+export NAVIBOAT_DB_PASSWORD="$(openssl rand -hex 24)"
+docker compose -f docker-compose.prod.yml config --quiet
+docker compose -f docker-compose.prod.yml up --build --wait
 ```
 
-GitHub Actions CI (`.github/workflows/ci.yml`) runs the same checks on every push and pull request.
+Set `NAVIBOAT_DEMO_SEED_ENABLED=true` on a dedicated challenge demo database for the showcase and test offers. Production defaults to a migration-only startup. Keep the JWT secret stable across restarts. Production startup requires a unique secret of at least 32 bytes. Store deployment credentials in the service environment or secret store.
+
+The Render Blueprint defines the same Nginx edge, a private FastAPI service and a private PostgreSQL database in Frankfurt. It generates the JWT secret and supplies the database URL from the managed instance. Automatic deploys are disabled. Add the publisher provider key and demo seeding flag in the service environment when needed. The API relies on the edge to replace client-supplied forwarding headers. Keep the API on a trusted private network. [Render Blueprint](render.yaml)
+
+| Setting | Default or effect |
+| --- | --- |
+| `NAVIBOAT_LOG_LEVEL` | `INFO`. Request completion logs are JSON with a server-generated `X-Request-ID`, method, route, status and duration. |
+| `NAVIBOAT_OTEL_EXPORTER_OTLP_ENDPOINT` | Optional full OTLP HTTP trace URL ending in `/v1/traces`. Unset leaves FastAPI and SQLAlchemy uninstrumented. `NAVIBOAT_OTEL_SERVICE_NAME` defaults to `naviboat-api`. |
+| `NAVIBOAT_PUBLIC_READ_IP_MINUTE_REQUESTS`, `NAVIBOAT_PUBLIC_READ_MINUTE_REQUESTS` | 600 per IP and 20,000 per API process per minute across the catalogue, geo, voyages and pricing reads. |
+| `NAVIBOAT_MAP_TILE_IP_MINUTE_REQUESTS`, `NAVIBOAT_MAP_TILE_MINUTE_REQUESTS` | 1,200 per IP and 30,000 per API process per minute for vector tiles. |
+| `NAVIBOAT_AGENT_INGRESS_IP_MINUTE_REQUESTS`, `NAVIBOAT_AGENT_INGRESS_MINUTE_REQUESTS` | 30 per IP and 300 per API process per minute across both LLM routes, including rejected requests. |
+| `NAVIBOAT_AGENT_IP_MINUTE_REQUESTS`, `NAVIBOAT_AGENT_IP_DAY_REQUESTS`, `NAVIBOAT_AGENT_IP_DAY_TOKENS` | Database-backed valid inference limits of 20 requests/minute, 150 requests/day and 1,500,000 reserved tokens/day per IP. |
+| `NAVIBOAT_AGENT_DAY_REQUESTS`, `NAVIBOAT_AGENT_DAY_TOKENS` | At most 1,000 requests and 10,000,000 reserved tokens per UTC day, shared across workers. |
+| `NAVIBOAT_AGENT_PROVIDER_KEY`, `NAVIBOAT_AGENT_PROVIDER_URL`, `NAVIBOAT_AGENT_PROVIDER_MODEL` | Optional publisher credential, configured HTTPS router and pinned model. The defaults use Otari and `alibaba/qwen3.8-flash`. |
+| `NAVIBOAT_CORS_ORIGINS` | Comma-separated browser origins for API routes with account credentials. Public health and agent artifacts allow credential-free cross-origin reads. |
+
+Run `scripts/verify_partners.sh` when the named partner APIs are deployed. It uses TLS-verified GET and OPTIONS requests and checks the manifest, wildcard CORS, published graph and front agent. It reports the local DNS result for each host.
+
+## License and attribution
+
+Copyright 2026 Association Berry-Mappemonde. NaviBoat is released under Apache-2.0. Keep the license and applicable notices in redistributed copies. [Apache-2.0 license](LICENSE)
+
+The browser runtime in `frontend/public/runtime/` comes from **cognizant-ai-labs/agentic-web** at revision `c670081c4b15610d68901e3ff648e5ae03ad7e6f`. It retains its Apache-2.0 license and upstream notices. The bundled React and Leaflet packages retain their own terms, including Hippocratic License 2.1 for React Leaflet and BSD terms for Leaflet. [Upstream runtime](https://github.com/cognizant-ai-labs/agentic-web/tree/c670081c4b15610d68901e3ff648e5ae03ad7e6f/skills/agentify-website) · [Vendored license](frontend/public/runtime/LICENSE.txt)
+
+- **OpenStreetMap contributors** provide the base-map data and OSM-derived marina positions under the **ODbL 1.0**. The map displays attribution. Retain it and comply with ODbL share-alike requirements when distributing an adapted database. [OpenStreetMap attribution and license](https://www.openstreetmap.org/copyright)
+- **Marine Regions** provides EEZ geometries under **CC BY 4.0**. Retain source and license attribution and identify any adaptations. The ingest pipeline repairs invalid polygons and derives port intersections. [Marine Regions](https://www.marineregions.org/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Additional partner datasets retain their upstream terms. The bundled validation snapshot excludes the restricted protected-area dataset. [Blue Intelligence data sources](https://github.com/Berry-Mappemonde/blue-intelligence-partner-api/blob/main/DATA_SOURCES.md)

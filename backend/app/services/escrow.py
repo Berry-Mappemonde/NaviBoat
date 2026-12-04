@@ -85,7 +85,7 @@ def _lock_available_berths(db: Session, offer: Offer, seats: int) -> VoyageLeg:
     return leg
 
 
-def _check_period(
+def check_rental_period(
     db: Session, offer: Offer, start_date: date | None, end_date: date | None
 ) -> None:
     if start_date is None or end_date is None or start_date >= end_date:
@@ -100,7 +100,7 @@ def _check_period(
         ).limit(1)
     ):
         raise BookingPeriodConflict("An existing undated charter needs to be resolved.")
-    if db.get_bind().dialect.name == "sqlite" and db.scalar(
+    if db.scalar(
         active.where(
             Booking.start_date < end_date,
             Booking.end_date > start_date,
@@ -141,7 +141,7 @@ def create_booking_with_escrow(
         )
     leg = None
     if offer.offer_type in WHOLE_BOAT:
-        _check_period(db, offer, start_date, end_date)
+        check_rental_period(db, offer, start_date, end_date)
         if berths_reserved != 1:
             raise OfferValidationError(
                 "Whole-boat charters reserve the boat, without seat selection."
