@@ -23,6 +23,36 @@ class PortOut(BaseModel):
     is_marina: bool = True
 
 
+class OfferCreate(BaseModel):
+    id: str
+    offer_type: OfferType
+    legal_mode: LegalMode
+    title: str
+    description: str | None = None
+    origin_port_id: str | None = None
+    dest_port_id: str | None = None
+    voyage_id: str | None = None
+    voyage_leg_id: str | None = None
+    base_amount_eur: float
+    currency: str = "EUR"
+    daily_cost_cap_per_person_eur: float | None = None
+    zero_profit_acknowledged: bool = False
+    skipper_equal_share: bool = False
+    nuc_flag: bool | None = None
+    skipper_credential: str | None = None
+    passenger_liability_insurance_ref: str | None = None
+    deposit_amount_eur: float | None = None
+    is_active: bool = True
+
+
+class OfferUpdate(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    legal_mode: LegalMode | None = None
+    base_amount_eur: float | None = None
+    is_active: bool | None = None
+
+
 class OfferOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
