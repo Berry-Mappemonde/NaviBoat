@@ -13,6 +13,7 @@ interface Props {
   detail?: VoyageLegDetail;
   detailStatus: ReactNode;
   offerDetails: ReactNode;
+  tracker: ReactNode;
 }
 
 function SourceField({ value }: { value: SourceValue }) {
@@ -71,7 +72,7 @@ function LegDetail({ leg, ports }: { leg: VoyageLegDetail; ports: ReadonlyMap<st
   );
 }
 
-export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg, detail, detailStatus, offerDetails }: Props) {
+export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg, detail, detailStatus, offerDetails, tracker }: Props) {
   const degraded = voyage.degraded || detail?.degraded;
   return (
     <section className="showcase" aria-label="Berry-Mappemonde showcase">
@@ -91,6 +92,7 @@ export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg,
           <div><dt>Difference</dt><dd>{formatCount(voyage.distance_gap_nm)} nm</dd></div>
         )}
       </dl>
+      {tracker}
       <h3>{voyage.legs.length} voyage legs</h3>
       <div className="leg-list">
         {voyage.legs.map(leg => {

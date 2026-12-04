@@ -3,6 +3,7 @@ import type { Offer, OfferCompliance, Port, VoyageLeg } from "../api";
 import { formatCents, formatCount, formatDate, offerTypeLabels } from "../format";
 import { portName } from "../search";
 import { CheckoutPanel } from "./CheckoutPanel";
+import type { MessagingTarget } from "./MessagingDrawer";
 import { LegalModeBadge, LegalModeNotice } from "./LegalModeBadge";
 
 const productDescriptions: Record<Offer["offer_type"], string> = {
@@ -18,6 +19,8 @@ interface Props {
   leg?: VoyageLeg;
   compliance: ReactNode;
   price: ReactNode;
+  token: string | null;
+  onMessage: (target: MessagingTarget) => void;
 }
 
 export function StructuralCheck({ result }: { result: OfferCompliance }) {
@@ -31,7 +34,7 @@ export function StructuralCheck({ result }: { result: OfferCompliance }) {
   );
 }
 
-export function OfferDetails({ offer, ports, leg, compliance, price }: Props) {
+export function OfferDetails({ offer, ports, leg, compliance, price, token, onMessage }: Props) {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const seatBooking = offer.offer_type === "voyage_leg" || offer.offer_type === "cabin";
   const costSharing = offer.legal_mode === "co_navigation";
@@ -84,9 +87,13 @@ export function OfferDetails({ offer, ports, leg, compliance, price }: Props) {
         </dl>
       )}
       {compliance}
-      {offer.is_active && (checkoutOpen
-        ? <CheckoutPanel offer={offer} leg={leg} />
-        : <button type="button" onClick={() => setCheckoutOpen(true)}>Open booking simulation</button>)}
+      <div className="actions">
+        {offer.is_active && offer.has_host && <button type="button" className="secondary"
+          onClick={() => onMessage({ context: { offer_id: offer.id }, title: offer.title })}>Message host</button>}
+        {offer.is_active && !checkoutOpen &&
+          <button type="button" onClick={() => setCheckoutOpen(true)}>Open booking simulation</button>}
+      </div>
+      {offer.is_active && checkoutOpen && <CheckoutPanel offer={offer} leg={leg} token={token} onMessage={onMessage} />}
     </>
   );
 }

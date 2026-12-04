@@ -9,6 +9,7 @@ import {
   fetchPortsByIds,
   fetchPricingCents,
   fetchVoyageLeg,
+  fetchVoyageTracking,
   fetchVoyages,
   type Offer,
   type ViewportPort,
@@ -16,6 +17,8 @@ import {
 } from "./api";
 import { AccountWorkspace } from "./components/AccountWorkspace";
 import { BerryShowcase } from "./components/BerryShowcase";
+import { MessagingDrawer, type MessagingTarget } from "./components/MessagingDrawer";
+import { VoyageTracker } from "./components/VoyageTracker";
 import { OfferCard } from "./components/OfferCard";
 import { OfferDetails, StructuralCheck } from "./components/OfferDetails";
 import { OfferFilters } from "./components/OfferFilters";
@@ -37,7 +40,7 @@ import {
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 type ReadResult<T> = { data: T; error?: never } | { data?: never; error: string };
 
-function useRead<T>(load: Loader<T> | null) {
+function useRead<T>(load: Loader<T> | null, refreshEveryMs?: number) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ load: Loader<T>; attempt: number; value: ReadResult<T> }>();
 
@@ -54,7 +57,15 @@ function useRead<T>(load: Loader<T> | null) {
     return () => controller.abort();
   }, [load, attempt]);
 
-  const value = result?.load === load && result.attempt === attempt ? result.value : undefined;
+  useEffect(() => {
+    if (!load || !refreshEveryMs) return;
+    const timer = window.setInterval(() => setAttempt(count => count + 1), refreshEveryMs);
+    return () => window.clearInterval(timer);
+  }, [load, refreshEveryMs]);
+
+  const current = result?.load === load && result.attempt === attempt;
+  const value = current || (refreshEveryMs && result?.load === load && result?.value.data)
+    ? result?.value : undefined;
   return {
     data: value?.data,
     error: value?.error,
@@ -87,6 +98,22 @@ export default function App() {
   const [location, setLocation] = useState(() => readLocation(window.location.search));
   const [draft, setDraft] = useState(location.filters);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [token, setAccountToken] = useState(() => sessionStorage.getItem("naviboat.session"));
+  const [messages, setMessages] = useState<{ target?: MessagingTarget } | null>(null);
+  const setToken = useCallback((value: string | null) => {
+    if (value) sessionStorage.setItem("naviboat.session", value);
+    else {
+      sessionStorage.removeItem("naviboat.session");
+      setMessages(null);
+    }
+    setAccountToken(value);
+  }, []);
+  const openAccount = () => {
+    setMessages(null);
+    setAccountOpen(true);
+    setSelectedPort(null);
+  };
+  const openMessages = (target: MessagingTarget) => setMessages({ target });
   const [selectedPort, setSelectedPort] = useState<ViewportPort | null>(null);
   const portTrigger = useRef<HTMLElement | null>(null);
   const selectPort = useCallback((port: ViewportPort) => {
@@ -108,6 +135,7 @@ export default function App() {
       setLocation(next);
       setDraft(next.filters);
       setAccountOpen(false);
+      setMessages(null);
       setSelectedPort(null);
     };
     window.addEventListener("popstate", onPopState);
@@ -179,6 +207,11 @@ export default function App() {
     ? (signal: AbortSignal) => fetchVoyageLeg(activeVoyageId, activeLegIndex, signal)
     : null, [activeVoyageId, activeLegIndex]);
   const legDetail = useRead(loadLeg);
+  const trackingVoyageId = !accountOpen && view === "berry" ? berry.data?.id : undefined;
+  const loadTracking = useMemo(() => trackingVoyageId
+    ? (signal: AbortSignal) => fetchVoyageTracking(trackingVoyageId, activeLegIndex, signal)
+    : null, [trackingVoyageId, activeLegIndex]);
+  const tracking = useRead(loadTracking, 30_000);
   const mapOffers = useMemo(() => {
     if (view === "explore") return visibleOffers;
     const ids = new Set(showcaseLegs.map(leg => leg.offer_id));
@@ -207,6 +240,7 @@ export default function App() {
         <OfferDetails
           key={detail.data.id}
           offer={detail.data}
+          token={token} onMessage={openMessages}
           leg={findOfferLeg(detail.data, legsById)}
           ports={portsById}
           compliance={compliance.data ? <StructuralCheck result={compliance.data} /> :
@@ -231,11 +265,16 @@ export default function App() {
           <button className={!accountOpen && view === "berry" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "berry" ? "page" : undefined}
             onClick={() => { setAccountOpen(false); navigate({ view: "berry", legId: null, offerId: null }); }}>Berry-Mappemonde</button>
           <button className={accountOpen ? "" : "secondary"} aria-current={accountOpen ? "page" : undefined}
-            type="button" onClick={() => { setAccountOpen(true); setSelectedPort(null); }}>Account</button>
+            type="button" onClick={openAccount}>Account</button>
+          <button className="secondary" type="button" aria-haspopup="dialog"
+            onClick={() => setMessages({})}>Messages</button>
         </nav>
       </header>
 
+      {messages && <MessagingDrawer token={token} target={messages.target}
+        onDismiss={() => setMessages(null)} onAccount={openAccount} />}
       {accountOpen ? <AccountWorkspace ports={ports.data ?? []} voyages={voyages.data ?? []}
+        token={token} setToken={setToken} onMessage={openMessages}
         onChange={() => { offers.retry(); voyages.retry(); stats.retry(); detail.retry(); }}
         onPublished={offer => {
           setAccountOpen(false);
@@ -259,7 +298,11 @@ export default function App() {
               <BerryShowcase voyage={berry.data} ports={portsById} offers={offersById}
                 activeLegId={activeLegId} onSelectLeg={selectLeg}
                 detail={legDetail.data} detailStatus={<ReadStatus resource="leg details" {...legDetail} />}
-                offerDetails={offerDetails} />
+                offerDetails={offerDetails}
+                tracker={tracking.data ? <VoyageTracker
+                  key={`${tracking.data.voyage_id}:${tracking.data.leg_index}`}
+                  tracking={tracking.data} token={token} onAccount={openAccount} />
+                  : <ReadStatus resource="leg tracking" {...tracking} />} />
             ) : <ReadStatus resource="showcase" {...berry} />
           )}
 
@@ -289,6 +332,7 @@ export default function App() {
 
         <MapView ports={portsById} offers={mapOffers} selectedOfferId={offerId}
           selectedOriginId={originId ?? null} showcaseLegs={showcaseLegs} activeLegId={activeLegId}
+          trackPosition={tracking.data?.position ?? null}
           onSelectLeg={selectLeg} onSelectOffer={selectOffer} onSelectPort={selectPort}
           context={selectedPort && <PortContextCard selected={selectedPort} context={portContext.data}
             stats={stats.data} status={<ReadStatus resource="port context" {...portContext} />}
