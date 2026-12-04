@@ -6,6 +6,8 @@ import {
   type Offer, type PriceBreakdown as Price, type VoyageLeg,
 } from "../api";
 import { formatCents, isMoneyAmount, validPreview } from "../format";
+import { BookingTrustPanel, GuestContractPreview } from "./BookingTrustPanel";
+import type { MessagingTarget } from "./MessagingDrawer";
 import { PriceBreakdown } from "./PriceBreakdown";
 
 const escrowLabels: Record<EscrowStatus, string> = {
@@ -80,7 +82,12 @@ function BookingBreakdown({ view, currency }: { view: BookingView; currency: str
   return null;
 }
 
-export function CheckoutPanel({ offer, leg }: { offer: Offer; leg?: VoyageLeg }) {
+export function CheckoutPanel({ offer, leg, token, onMessage }: {
+  offer: Offer;
+  leg?: VoyageLeg;
+  token: string | null;
+  onMessage: (target: MessagingTarget) => void;
+}) {
   const wholeBoat = offer.offer_type === "bareboat" || offer.offer_type === "skippered_charter";
   const [seats, setSeats] = useState("1");
   const [startDate, setStartDate] = useState("");
@@ -141,7 +148,7 @@ export function CheckoutPanel({ offer, leg }: { offer: Offer; leg?: VoyageLeg })
       ...(wholeBoat ? { start_date: startDate, end_date: endDate } : { seats_requested: quantity }),
     };
     void perform(JSON.stringify(payload), async key => {
-      const result = await submitBooking(payload, key).catch((reason: unknown) => {
+      const result = await submitBooking(payload, key, token ?? undefined).catch((reason: unknown) => {
         if (reason instanceof ApiError && reason.status === 409) retryQuote(n => n + 1);
         throw reason;
       });
@@ -211,6 +218,13 @@ export function CheckoutPanel({ offer, leg }: { offer: Offer; leg?: VoyageLeg })
           <BookingBreakdown view={view} currency={offer.currency} />
           {view.invoice && !view.invoice.number && status === "paid_out" &&
             <button type="button" disabled={busy} onClick={invoice}>Generate simulated VAT invoice</button>}
+          {token ? <BookingTrustPanel token={token} bookingId={view.booking.id} title={offer.title}
+            onMessage={onMessage} onWeather={refresh} dataVersion={`${view.booking.status}:${status}`} /> :
+            <>
+              {offer.legal_mode === "commercial_charter" &&
+                <GuestContractPreview bookingId={view.booking.id} bookingToken={receipt.booking_token} />}
+              <p className="meta">Sign in before booking to use messages, condition reports, reviews, and contract signatures.</p>
+            </>}
         </>
       ) : hasInventory ? (
         <form className="checkout-form" onSubmit={book}>

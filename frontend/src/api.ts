@@ -14,6 +14,7 @@ export interface Offer {
   base_amount_eur: number;
   base_amount_cents: number;
   checkout_base_amount_cents?: number;
+  has_host?: boolean;
   currency: string;
   daily_cost_cap_per_person_eur: number | null;
   daily_cost_cap_per_person_cents: number | null;
@@ -504,7 +505,7 @@ export type AccountApi = ReturnType<typeof accountApi>;
 
 export type EscrowStatus = "authorized" | "capture_scheduled" | "captured" | "payout_pending" |
   "paid_out" | "voided" | "refunded" | "disputed";
-export type EscrowEvent = "departure" | "arrival" | "release" | "cancel" | "weather_clause" | "dispute";
+export type EscrowEvent = "departure" | "arrival" | "release" | "cancel" | "dispute";
 
 export interface BookingView {
   booking: {
@@ -563,9 +564,10 @@ interface BookingRequest {
   seats_requested?: number;
 }
 
-async function bookingRequest<T>(path: string, key?: string, token?: string, body?: BookingRequest): Promise<T> {
+async function bookingRequest<T>(path: string, key?: string, token?: string, body?: BookingRequest, accountToken?: string): Promise<T> {
   const headers = new Headers();
   if (token) headers.set("Booking-Token", token);
+  if (accountToken) headers.set("Authorization", `Bearer ${accountToken}`);
   if (key) headers.set("Idempotency-Key", key);
   if (body) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API}/bookings${path}`, {
@@ -586,8 +588,8 @@ export function newBookingKey() {
     value.toString(16).padStart(2, "0")).join("");
 }
 
-export function submitBooking(body: BookingRequest, key: string) {
-  return bookingRequest<BookingReceipt>("", key, undefined, body);
+export function submitBooking(body: BookingRequest, key: string, accountToken?: string) {
+  return bookingRequest<BookingReceipt>("", key, undefined, body, accountToken);
 }
 
 export function readBooking(id: string, token: string) {
@@ -601,3 +603,145 @@ export function progressEscrow(id: string, event: EscrowEvent, key: string, toke
 export function issueBookingInvoice(id: string, key: string, token: string) {
   return bookingRequest<NonNullable<BookingView["invoice"]>>(`/${encodeURIComponent(id)}/invoice`, key, token);
 }
+
+
+export type MessageContext = { booking_id: string } | { offer_id: string };
+export interface Message {
+  id: number;
+  thread_id: string;
+  offer_id: string;
+  booking_id: string | null;
+  body: string;
+  created_at: string;
+}
+export interface InboxEntry extends Message {
+  offer_title: string;
+  counterpart_name: string;
+  sent_by_you: boolean;
+}
+
+export const messagePageSize = 50;
+export function fetchMessages(token: string, threadId?: string, beforeId?: number, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: String(messagePageSize) });
+  if (threadId) query.set("thread_id", threadId);
+  if (beforeId) query.set("before_id", String(beforeId));
+  return request<InboxEntry[]>(`/messages?${query}`, token, "GET", undefined, signal);
+}
+
+export const sendMessage = (token: string, context: MessageContext | { thread_id: string }, body: string) =>
+  request<Message>("/messages", token, "POST", { ...context, body });
+
+export type CheckPhase = "check_in" | "check_out";
+export type Checklist = Record<"hull_and_deck" | "safety_equipment" | "cabin_and_gear", boolean>;
+export interface CheckPhoto {
+  media_type: string;
+  content_base64: string;
+}
+export interface CheckEvent {
+  id: number;
+  phase: CheckPhase;
+  checklist_json: Checklist;
+  photo_ids: string[];
+  photo_refs_json: string[];
+  notes: string | null;
+  recorded_at: string;
+  recorded_by: string;
+}
+export type ParticipantRole = "guest" | "skipper_owner";
+export type WeatherType = "bms" | "named_storm" | "government_warning";
+export interface CharterContract {
+  contract_sha256: string;
+  terms_text: string;
+  signed_by_guest_at: string | null;
+  signed_by_host_at: string | null;
+  weather_clause_triggered: boolean;
+  weather_trigger_type: WeatherType | null;
+  weather_notice_reference: string | null;
+}
+export interface BookingTrust {
+  actor_user_id: string;
+  role: ParticipantRole;
+  has_counterpart: boolean;
+  check_in_available: boolean;
+  check_out_available: boolean;
+  review_available: boolean;
+  can_sign: boolean;
+  can_record_weather: boolean;
+  check_events: CheckEvent[];
+  reviews: {
+    reviewer_user_id: string;
+    role: ParticipantRole;
+    rating: number;
+    comment: string | null;
+  }[];
+  contract: CharterContract | null;
+}
+export interface ParticipantBooking {
+  id: string;
+  offer_id: string;
+  offer_title: string;
+  legal_mode: LegalMode;
+  role: ParticipantRole;
+  status: string;
+}
+
+const bookingPath = (id: string) => `/bookings/${encodeURIComponent(id)}`;
+
+export const listParticipantBookings = (token: string, signal?: AbortSignal) =>
+  request<ParticipantBooking[]>("/bookings", token, "GET", undefined, signal);
+export const confirmParticipantBooking = (token: string, id: string, key: string) =>
+  bookingRequest<ParticipantBooking>(`/${encodeURIComponent(id)}/confirm`, key, undefined, undefined, token);
+export const fetchBookingTrust = (token: string, id: string, signal?: AbortSignal) =>
+  request<BookingTrust>(`${bookingPath(id)}/trust`, token, "GET", undefined, signal);
+export const postBookingReview = (token: string, id: string, rating: number, comment: string) =>
+  request<BookingTrust["reviews"][number]>(`${bookingPath(id)}/reviews`, token, "POST", { rating, comment });
+export const postCheckEvent = (token: string, id: string, phase: CheckPhase, checklist: Checklist,
+  photos: CheckPhoto[], notes: string) =>
+  request<CheckEvent>(`${bookingPath(id)}/check-events`, token, "POST",
+    { phase, checklist_json: checklist, photos, notes });
+export async function fetchCheckPhoto(token: string, bookingId: string, photoId: string) {
+  const response = await fetch(`${API}${bookingPath(bookingId)}/check-photos/${encodeURIComponent(photoId)}`, {
+    headers: authorization(token),
+  });
+  if (!response.ok) return apiFailure(response);
+  return response.blob();
+}
+export const readCharterContract = async (id: string, bookingToken: string, signal?: AbortSignal) => {
+  const response = await fetch(`${API}${bookingPath(id)}/contract`, {
+    signal, headers: { "Booking-Token": bookingToken },
+  });
+  if (!response.ok) return apiFailure(response);
+  return response.json() as Promise<CharterContract>;
+};
+
+export const signCharterContract = (token: string, id: string, hash: string) =>
+  request<CharterContract>(`${bookingPath(id)}/contract/sign`, token, "POST", { contract_sha256: hash });
+export const recordWeatherClause = (token: string, id: string, type: WeatherType, reference: string) =>
+  request<{ contract: CharterContract; escrow: BookingView["escrow"] }>(
+    `${bookingPath(id)}/weather-clause`, token, "POST",
+    { weather_trigger_type: type, notice_reference: reference });
+
+export interface RoutePosition {
+  lat: number;
+  lon: number;
+  last_known_at: string;
+}
+export interface VoyageTracking {
+  voyage_id: string;
+  leg_index: number | null;
+  status: "planned" | "underway" | "arrived" | "unavailable";
+  source: "naviguide" | null;
+  demo_mode: true;
+  departure_at: string | null;
+  arrival_eta: string | null;
+  route_point_count: number;
+  progress_percent: number | null;
+  position: RoutePosition | null;
+}
+export const fetchVoyageTracking = (voyageId: string, legIndex?: number, signal?: AbortSignal) =>
+  request<VoyageTracking>(
+    `/voyages/${encodeURIComponent(voyageId)}/tracking${legIndex === undefined ? "" : `?leg_index=${legIndex}`}`,
+    undefined, "GET", undefined, signal);
+export const recordDemoEmergency = (token: string, voyageId: string, legIndex: number) =>
+  request<{ id: number; demo_mode: true }>(
+    `/voyages/${encodeURIComponent(voyageId)}/emergency`, token, "POST", { leg_index: legIndex });

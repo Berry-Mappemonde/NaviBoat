@@ -2,12 +2,15 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     auth,
+    booking_trust,
     bookings,
     compliance,
     documents,
     fleet,
     geo,
     health,
+    maritime_safety,
+    messages,
     offers,
     ports,
     pricing,
@@ -22,8 +25,11 @@ api_router.include_router(offers.router)
 api_router.include_router(ports.router)
 api_router.include_router(geo.router)
 api_router.include_router(voyages.router)
+api_router.include_router(maritime_safety.router)
 api_router.include_router(pricing.router)
 api_router.include_router(bookings.router)
+api_router.include_router(booking_trust.router)
+api_router.include_router(messages.router)
 api_router.include_router(fleet.router)
 api_router.include_router(documents.router)
 api_router.include_router(compliance.router)

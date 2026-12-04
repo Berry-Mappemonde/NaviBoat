@@ -4,7 +4,7 @@ export function messageFor(error: unknown) {
   return error instanceof Error ? error.message : "Request failed. Try again.";
 }
 
-export function useWorkspaceData<T>(load: (signal: AbortSignal) => Promise<T>) {
+export function useWorkspaceData<T>(load: (signal: AbortSignal) => Promise<T>, dataVersion?: string) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -26,7 +26,7 @@ export function useWorkspaceData<T>(load: (signal: AbortSignal) => Promise<T>) {
       },
     );
     return () => controller.abort();
-  }, [load, revision]);
+  }, [load, revision, dataVersion]);
 
   return { data, error, loading, reload: () => setRevision(value => value + 1) };
 }

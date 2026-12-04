@@ -4,12 +4,13 @@ import {
   type AccountUser, type Offer, type Port, type Voyage,
 } from "../api";
 import { FleetPanel } from "./FleetPanel";
+import type { MessagingTarget } from "./MessagingDrawer";
+import { ParticipantBookings } from "./ParticipantBookings";
 import { PublishWizard } from "./PublishWizard";
 import { ReviewQueue } from "./ReviewQueue";
 import { messageFor } from "../workspace";
 
-const SESSION_KEY = "naviboat.session";
-type Section = "profile" | "offers" | "review";
+type Section = "profile" | "offers" | "review" | "bookings";
 
 function SignIn({ onSignIn }: { onSignIn: (token: string, user: AccountUser) => void }) {
   const [register, setRegister] = useState(false);
@@ -55,13 +56,15 @@ function SignIn({ onSignIn }: { onSignIn: (token: string, user: AccountUser) => 
   );
 }
 
-export function AccountWorkspace({ ports, voyages, onPublished, onChange }: {
+export function AccountWorkspace({ ports, voyages, onPublished, onChange, token, setToken, onMessage }: {
   ports: Port[];
   voyages: Voyage[];
   onPublished: (offer: Offer) => void;
   onChange: () => void;
+  token: string | null;
+  setToken: (token: string | null) => void;
+  onMessage: (target: MessagingTarget) => void;
 }) {
-  const [token, setToken] = useState(() => sessionStorage.getItem(SESSION_KEY));
   const [user, setUser] = useState<AccountUser | null>(null);
   const [section, setSection] = useState<Section>("profile");
   const [sessionError, setSessionError] = useState("");
@@ -76,7 +79,6 @@ export function AccountWorkspace({ ports, voyages, onPublished, onChange }: {
       error => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) {
-          sessionStorage.removeItem(SESSION_KEY);
           setToken(null);
         } else {
           setSessionError(messageFor(error));
@@ -84,10 +86,9 @@ export function AccountWorkspace({ ports, voyages, onPublished, onChange }: {
       },
     );
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token, attempt, setToken]);
 
   function signOut() {
-    sessionStorage.removeItem(SESSION_KEY);
     setUser(null);
     setToken(null);
     setSection("profile");
@@ -95,7 +96,6 @@ export function AccountWorkspace({ ports, voyages, onPublished, onChange }: {
   }
 
   if (!token) return <main className="workspace"><SignIn onSignIn={(value, current) => {
-    sessionStorage.setItem(SESSION_KEY, value);
     setToken(value);
     setUser(current);
     setSection(mayReview(current) ? "review" : "profile");
@@ -120,11 +120,14 @@ export function AccountWorkspace({ ports, voyages, onPublished, onChange }: {
       <nav aria-label="Account navigation" className="actions workspace-nav">
         <button className={section === "profile" ? "" : "secondary"} aria-current={section === "profile" ? "page" : undefined}
           onClick={() => setSection("profile")}>Profile &amp; Fleet</button>
+        <button className={section === "bookings" ? "" : "secondary"} aria-current={section === "bookings" ? "page" : undefined}
+          onClick={() => setSection("bookings")}>Bookings</button>
         {mayPublish(user) && <button className={section === "offers" ? "" : "secondary"} aria-current={section === "offers" ? "page" : undefined}
           onClick={() => setSection("offers")}>Publish offers</button>}
         {mayReview(user) && <button className={section === "review" ? "" : "secondary"} aria-current={section === "review" ? "page" : undefined}
           onClick={() => setSection("review")}>Review queue</button>}
       </nav>
+      {section === "bookings" && <ParticipantBookings token={token} onMessage={onMessage} />}
       {section === "profile" && <FleetPanel api={api} fleetEnabled={mayPublish(user)} />}
       {section === "offers" && mayPublish(user) && <PublishWizard api={api} ports={ports} voyages={voyages}
         onPublished={onPublished} onChange={onChange} onFleet={() => setSection("profile")} />}

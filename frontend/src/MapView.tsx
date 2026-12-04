@@ -9,6 +9,7 @@ import { VectorTiles } from "./map/VectorTiles";
 import { legGeometry, portCoordinates, type Coordinates } from "./search";
 
 const worldCenter: Coordinates = [20, 0];
+const trackIcon = L.divIcon({ className: "nb-track-marker", iconSize: [16, 16] });
 const portIcon = L.divIcon({ className: "nb-port-marker", iconSize: [22, 22] });
 const marineRegionsAttribution = '<a href="https://www.marineregions.org/">Marine Regions</a> (CC BY 4.0)';
 
@@ -92,6 +93,7 @@ interface MapViewProps {
   selectedOriginId: string | null;
   showcaseLegs: readonly VoyageLeg[];
   activeLegId: string | null;
+  trackPosition?: { lat: number; lon: number } | null;
   onSelectLeg: (leg: VoyageLeg) => void;
   onSelectOffer: (id: string) => void;
   onSelectPort: (port: ViewportPort) => void;
@@ -105,6 +107,7 @@ export function MapView({
   selectedOriginId,
   showcaseLegs,
   activeLegId,
+  trackPosition,
   onSelectLeg,
   onSelectOffer,
   onSelectPort,
@@ -125,6 +128,9 @@ export function MapView({
     return legLines.length ? legLines.flatMap(({ points }) => points) : null;
   }, [activeLegId, selectedOriginId, legLines, ports]);
 
+  const trackLng = trackPosition && trackPosition.lon + 360 *
+    Math.round(((activeLegId ? focusPoints?.[0]?.[1] ?? 0 : 0) - trackPosition.lon) / 360);
+
   return (
     <div className="map-panel">
       <MapContainer center={worldCenter} zoom={2} maxZoom={19} scrollWheelZoom className="map-pane">
@@ -135,6 +141,11 @@ export function MapView({
           maxZoom={19}
         />
         <MapViewport points={focusPoints} />
+        {trackPosition && trackLng !== null && trackLng !== undefined &&
+          <Marker position={[trackPosition.lat, trackLng]} icon={trackIcon} interactive={false} keyboard={false}
+            alt="NAVIGUIDE simulated route position" title="NAVIGUIDE simulated route position">
+            <Tooltip>NAVIGUIDE simulated route position</Tooltip>
+          </Marker>}
         {layers.eezs && <VectorTiles layer="eezs" onError={eezError} />}
         {layers.mpas && <VectorTiles layer="mpas" onError={mpaError} />}
         {legLines.map(({ leg, points }) => (

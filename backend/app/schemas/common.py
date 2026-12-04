@@ -125,6 +125,7 @@ class OfferOut(BaseModel):
 
 
 class OfferDetailOut(OfferOut):
+    has_host: bool
     checkout_base_amount_cents: int
 
 

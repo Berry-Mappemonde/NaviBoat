@@ -21,11 +21,18 @@ from app.models.geo import Eez, GeoIngestRun, Mpa, PortEez, PortMpa
 from app.models.offer import CostShareLedger, Offer
 from app.models.port import Port
 from app.models.tariff import TariffConfig
+from app.models.trust import CheckEvent, CheckEventPhoto, Contract, EmergencyAlert, Message, Review
 from app.models.user import User
 from app.models.voyage import Voyage, VoyageLeg
 
 __all__ = [
     "AuditLog",
+    "CheckEvent",
+    "CheckEventPhoto",
+    "Contract",
+    "EmergencyAlert",
+    "Message",
+    "Review",
     "Booking",
     "CostShareLedger",
     "CostShareItem",

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, DbSession, OptionalUser
+from app.api.deps import CurrentUser, DbSession, OptionalBearer, OptionalUser
 from app.api.idempotency import BookingToken, IdempotentRequest, idempotent, token_hash
 from app.models.booking import Booking, EscrowAuthorization
 from app.models.enums import BookingStatus, CaptureTrigger, LegalMode, UserRole
@@ -17,6 +17,7 @@ from app.models.finance import CostShareItem, Invoice
 from app.models.offer import Offer
 from app.models.user import User
 from app.schemas.common import BookingOut, EscrowOut, PriceBreakdownOut
+from app.services.charter_contract import draft_contract
 from app.services.escrow import (
     BerthCapacityError,
     BookingPeriodConflict,
@@ -219,8 +220,15 @@ def _guest_access(booking: Booking, user: User | None, token: str | None) -> boo
 
 @router.post("", response_model=CreateBookingOut)
 def create_booking(
-    body: CreateBookingIn, user: OptionalUser, db: DbSession, request: IdempotentRequest
+    body: CreateBookingIn,
+    user: OptionalUser,
+    db: DbSession,
+    request: IdempotentRequest,
+    credentials: OptionalBearer = None,
 ):
+    if credentials and user is None:
+        raise HTTPException(401, "Sign in again to book with your NaviBoat account.")
+
     def create() -> CreateBookingOut:
         offer = db.get(Offer, body.offer_id, with_for_update=True, populate_existing=True)
         if not offer or not offer.is_active:
@@ -270,6 +278,8 @@ def create_booking(
             if getattr(exc.orig, "sqlstate", None) == "23P01":
                 raise HTTPException(409, "The selected dates are already reserved.") from exc
             raise
+        if offer.legal_mode == LegalMode.commercial_charter:
+            db.add(draft_contract(booking, offer, escrow))
         assert escrow.base_amount_cents is not None
         assert escrow.psp_fee_cents is not None and escrow.naviboat_fee_cents is not None
         pricing = price_breakdown(
@@ -335,6 +345,8 @@ def escrow_event(
             )
         ):
             raise HTTPException(404, "Escrow not found.")
+        if event == EscrowEvent.weather_clause:
+            raise HTTPException(422, "Record a weather notice using the booking weather clause.")
         try:
             apply_escrow_event(db, offer, escrow, event)
         except EscrowTransitionError as exc:

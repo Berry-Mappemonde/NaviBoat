@@ -823,3 +823,57 @@ button.secondary {
   color: #9fe8ff;
   font-weight: 700;
 }
+
+.p7-dialog {
+  box-sizing: border-box;
+  width: min(42rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.2rem;
+  color: #e7f4f8;
+  background: #102735;
+  border: 1px solid #547889;
+  border-radius: 0.8rem;
+  overflow: auto;
+}
+
+.p7-dialog::backdrop { background: #031017bc; }
+
+.p7-drawer {
+  width: min(32rem, 100%);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-radius: 0;
+}
+
+.p7-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.p7-dialog-header h2 { margin: 0; }
+.p7-message-notice { position: sticky; top: 0; z-index: 1; background: #172d3a; }
+.p7-inbox, .p7-records, .p7-messages { list-style: none; padding: 0; }
+.p7-inbox { display: grid; gap: 0.4rem; }
+.p7-inbox button { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
+.p7-inbox button[aria-pressed="true"] { border-color: #8ad7e7; }
+.p7-inbox button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p7-messages li { padding: 0.55rem 0.75rem; margin-top: 0.5rem; border-radius: 0.4rem; background: #1b3949; }
+.p7-messages li[data-mine="true"] { margin-left: 1rem; background: #1b4653; }
+.p7-messages p { margin: 0.2rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p7-card, .p7-trust { margin-block: 0.85rem; min-width: 0; }
+.p7-card { padding: 0.8rem; border: 1px solid #456675; border-radius: 0.6rem; }
+.p7-card h3, .p7-card h4 { margin-top: 0; }
+.p7-card details, .p7-records details { padding-block: 0.45rem; }
+.p7-card summary, .p7-records summary { cursor: pointer; }
+.p7-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.p7-checklist { display: grid; gap: 0.45rem; padding: 0.7rem; border: 1px solid #547889; }
+.p7-checklist label, .work-form .p7-checkline { display: flex; gap: 0.5rem; align-items: center; }
+.p7-checklist input[type="checkbox"], .p7-checkline input[type="checkbox"] { width: auto; margin: 0; }
+.p7-condition-photo { display: block; max-width: 100%; max-height: 18rem; margin-top: 0.45rem; object-fit: contain; }
+.p7-progress { display: grid; gap: 0.25rem; }
+.p7-progress progress { width: 100%; }
+.nb-track-marker { border-radius: 50%; background: #ffe38b; border: 2px solid #192d3a; box-shadow: 0 0 0 2px #ffe38b; }

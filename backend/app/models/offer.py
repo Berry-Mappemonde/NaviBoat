@@ -60,6 +60,10 @@ class Offer(Base):
     bookings: Mapped[list["Booking"]] = relationship(back_populates="offer")
 
     @property
+    def has_host(self) -> bool:
+        return self.owner_id is not None
+
+    @property
     def base_amount_eur(self) -> float:
         return cents_to_eur(self.base_amount_cents)
 
