@@ -1,3 +1,4 @@
+import { AgenticAssistant } from "./components/AgenticAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchBerryShowcase,
@@ -268,6 +269,7 @@ export default function App() {
             type="button" onClick={openAccount}>Account</button>
           <button className="secondary" type="button" aria-haspopup="dialog"
             onClick={() => setMessages({})}>Messages</button>
+          <AgenticAssistant />
         </nav>
       </header>
 

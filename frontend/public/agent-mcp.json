@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "naviboat",
+  "front_man": "naviboat_front",
+  "available": false,
+  "reason": "The browser network uses site actions through the action bridge."
+}

@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,15 @@ class Settings(BaseSettings):
 
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
+
+    agent_provider_key: SecretStr | None = None
+    agent_provider_url: str = "https://api.otari.ai/api/v1/chat/completions"
+    agent_provider_model: str = "alibaba/qwen3.8-flash"
+    agent_ip_minute_requests: PositiveInt = 20
+    agent_ip_day_requests: PositiveInt = 150
+    agent_ip_day_tokens: PositiveInt = 1_500_000
+    agent_day_requests: PositiveInt = 1000
+    agent_day_tokens: PositiveInt = 10_000_000
 
     @field_validator("cors_origins", mode="before")
     @classmethod

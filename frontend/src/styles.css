@@ -877,3 +877,64 @@ button.secondary {
 .p7-progress { display: grid; gap: 0.25rem; }
 .p7-progress progress { width: 100%; }
 .nb-track-marker { border-radius: 50%; background: #ffe38b; border: 2px solid #192d3a; box-shadow: 0 0 0 2px #ffe38b; }
+
+.agent-panel {
+  position: fixed;
+  z-index: 1200;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: min(41rem, calc(100dvh - 2rem));
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: 0 12px 40px #0009;
+}
+
+.agent-panel[hidden] { display: none; }
+
+.agent-toolbar, .agent-compose {
+  display: flex;
+  align-items: flex-end;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+.agent-toolbar > div { margin-right: auto; }
+
+.agent-toolbar h2 { margin: 0; font-size: 1rem; }
+
+.agent-messages {
+  min-height: 6rem;
+  overflow: auto;
+  padding: .75rem;
+  background: var(--bg);
+  border-radius: .5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-message + .agent-message { margin-top: 1rem; }
+
+.agent-events {
+  max-height: 7rem;
+  overflow: auto;
+  padding: .25rem;
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.agent-events ul { margin-block: .35rem; }
+
+.agent-input { flex: 1; min-width: 8rem; }
+
+.agent-input, .agent-settings, .agent-settings label {
+  display: grid;
+  gap: .4rem;
+}
+
+.agent-panel [role="alert"] { color: #ffc4aa; }

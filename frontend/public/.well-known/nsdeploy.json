@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "naviboat",
+      "front_man": "naviboat_front",
+      "aliases": [
+        "naviboat",
+        "naviboat_front"
+      ],
+      "url": "naviboat"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

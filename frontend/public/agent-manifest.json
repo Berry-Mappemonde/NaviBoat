@@ -1,0 +1,90 @@
+{
+  "brand": "NaviBoat Assistant",
+  "networks": [
+    {
+      "name": "naviboat",
+      "front_man": "naviboat_front",
+      "hocon": "./naviboat.network.json",
+      "description": "Find NaviBoat offers, check compliance and voyage legs, and simulate a reservation.",
+      "tags": [
+        "agentified-website",
+        "maritime"
+      ],
+      "sample_queries": [
+        "Search for Mode A offers.",
+        "List Berry-Mappemonde voyage legs.",
+        "Ask Blue Intelligence about public marine protected areas.",
+        "Can you charge my card?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "/api/agent/llm",
+    "model": "alibaba/qwen3.8-flash",
+    "publisher_funded": true,
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://api.blueintelligence.online",
+    "https://api.naviguide.fr"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "allowed_peers": {
+      "blue_intelligence_partner": "https://api.blueintelligence.online/blue_intelligence_partner",
+      "naviguide_partner": "https://api.naviguide.fr/naviguide_partner"
+    },
+    "deny_origins": [],
+    "note": "Each listed partner requires visitor approval before contact."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "naviboat",
+    "front_man": "naviboat_front",
+    "available": false,
+    "reason": "The browser network uses site actions through the action bridge."
+  },
+  "theme": {
+    "primary": "#17627d"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "naviboat",
+        "front_man": "naviboat_front",
+        "aliases": [
+          "naviboat",
+          "naviboat_front"
+        ],
+        "url": "naviboat"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "search_offers",
+      "get_offer",
+      "check_compliance",
+      "list_voyage_legs",
+      "quote_price",
+      "get_port_context",
+      "reserve_demo"
+    ]
+  }
+}

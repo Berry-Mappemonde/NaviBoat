@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "naviboat": {
+      "blue_intelligence_partner": "https://api.blueintelligence.online/blue_intelligence_partner",
+      "naviguide_partner": "https://api.naviguide.fr/naviguide_partner"
+    }
+  }
+}
