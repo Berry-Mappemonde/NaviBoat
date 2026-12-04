@@ -64,7 +64,7 @@ def test_health_cors_headers_and_log_correlation(client, caplog):
 
 
 def test_public_reads_and_invalid_agent_attempts_have_separate_limits(client, monkeypatch):
-    ticks = 4
+    ticks = (int(rate_limit.monotonic()) // 60 + 1) * 60 + 4
     monkeypatch.setattr(rate_limit, "monotonic", lambda: ticks)
     monkeypatch.setattr(settings, "public_read_ip_minute_requests", 1)
     monkeypatch.setattr(settings, "map_tile_ip_minute_requests", 1)
@@ -86,6 +86,6 @@ def test_public_reads_and_invalid_agent_attempts_have_separate_limits(client, mo
     limited = client.post("/api/agent/llm/chat/completions", json={})
     assert limited.status_code == 429
     assert limited.json()["error"]["code"] == "quota_exceeded"
-    ticks = 60
+    ticks += 56
     assert client.get("/api/offers").status_code == 200
     assert client.post("/api/agent/llm", json={}).status_code == 400

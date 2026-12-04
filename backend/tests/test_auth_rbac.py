@@ -93,7 +93,7 @@ def test_require_roles_allows_and_denies(db_session):
     db_session.add_all([admin_user, guest_user])
     db_session.commit()
 
-    probe = FastAPI()
+    probe = FastAPI(telemetry={"tracing": False, "metrics": False, "logs": False})
 
     def _db_override():
         try:
