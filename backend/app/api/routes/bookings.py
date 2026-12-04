@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -139,13 +139,17 @@ def _invoice_view(escrow: EscrowAuthorization, invoice: Invoice | None) -> Invoi
     if invoice is None:
         return InvoiceOut(**invoice_totals(escrow.base_amount_cents or 0))
     line = invoice.lines[0]
+    issued_at = invoice.issued_at
+    # SQLite returns stored UTC timestamps without timezone metadata.
+    if issued_at.tzinfo is None:
+        issued_at = issued_at.replace(tzinfo=UTC)
     return InvoiceOut(
         net_amount_cents=line.net_amount_cents,
         vat_amount_cents=line.vat_amount_cents,
         gross_amount_cents=line.gross_amount_cents,
         vat_rate_bps=line.vat_rate_bps,
         number=invoice.number,
-        issued_at=invoice.issued_at,
+        issued_at=issued_at.astimezone(UTC),
     )
 
 

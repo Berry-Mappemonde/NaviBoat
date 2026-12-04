@@ -365,9 +365,19 @@ def test_commercial_deposit_and_vat_invoice(client):
         response = _progress(client, demo, event)
         assert response.status_code == 200, response.text
     assert response.json()["deposit_released_at"]
-    invoice = _post(client, path, token=demo["booking_token"]).json()
+    key = uuid4().hex
+    issued = _post(client, path, key=key, token=demo["booking_token"])
+    assert issued.status_code == 200
+    invoice = issued.json()
     assert invoice["number"].startswith("SIM-")
+    assert invoice["issued_at"].endswith("Z")
+    assert issued.content == _post(client, path, key=key, token=demo["booking_token"]).content
     assert invoice == _post(client, path, token=demo["booking_token"]).json()
+    booking = client.get(
+        path.removesuffix("/invoice"), headers={"Booking-Token": demo["booking_token"]}
+    )
+    assert booking.status_code == 200
+    assert booking.json()["invoice"] == invoice
     assert invoice["gross_amount_cents"] == demo["pricing"]["base_amount_cents"]
     assert (
         invoice["net_amount_cents"] + invoice["vat_amount_cents"] == invoice["gross_amount_cents"]
