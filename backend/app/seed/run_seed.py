@@ -111,15 +111,12 @@ def _seed_berry_voyage(db: Session) -> None:
         return
     voyage = Voyage(
         id="voyage-berry-mappemonde",
-        title="Expédition Berry-Mappemonde — circumnavigation vitrine",
+        title="Berry-Mappemonde Expedition",
         showcase_flag=True,
         total_distance_nm=BERRY_TOTAL_NM,
         departure_date=BERRY_DEPARTURE,
         crew_size=BERRY_CREW,
-        planned_route_note=(
-            f"Route inaugurale officielle : {BERRY_TOTAL_NM} milles nautiques, "
-            f"départ le {BERRY_DEPARTURE.isoformat()}, équipage de {BERRY_CREW}."
-        ),
+        planned_route_note="Demonstration itinerary with scaled distances.",
     )
     db.add(voyage)
     db.flush()
@@ -149,7 +146,7 @@ def _seed_berry_voyage(db: Session) -> None:
             offer_type=OfferType.voyage_leg,
             legal_mode=LegalMode.co_navigation,
             title=f"Berry-Mappemonde — leg {idx + 1} ({origin} → {dest})",
-            description="Poste équipier en co-navigation (Mode A), caisse de bord plafonnée.",
+            description="Crew berth on a Mode A co-navigation leg with capped cost-sharing.",
             origin_port_id=origin,
             dest_port_id=dest,
             voyage_id=voyage.id,
@@ -175,7 +172,7 @@ def _seed_berry_voyage(db: Session) -> None:
 def _seed_med_hop_voyage(db: Session) -> None:
     if db.get(Voyage, "voyage-med-hop"):
         return
-    v = Voyage(id="voyage-med-hop", title="Hop Méditerranée — co-navigation", showcase_flag=False)
+    v = Voyage(id="voyage-med-hop", title="Mediterranean Hop — co-navigation", showcase_flag=False)
     db.add(v)
     db.flush()
     leg = VoyageLeg(
@@ -222,7 +219,7 @@ def _seed_atlantic_hop_voyage(db: Session) -> None:
         return
     v = Voyage(
         id="voyage-atlantic-hop",
-        title="Hop commercial Canaries",
+        title="Canary Islands Commercial Hop",
         showcase_flag=False,
         total_distance_nm=850.0,
     )
@@ -245,7 +242,7 @@ def _seed_atlantic_hop_voyage(db: Session) -> None:
             id="offer-leg-atlantic-modeb",
             offer_type=OfferType.voyage_leg,
             legal_mode=LegalMode.commercial_charter,
-            title="Leg commercial Las Palmas → La Palma",
+            title="Commercial leg Las Palmas → La Palma",
             origin_port_id="port-las-palmas",
             dest_port_id="port-santa-cruz",
             voyage_id=v.id,
@@ -266,7 +263,7 @@ def _seed_sample_offers(db: Session) -> None:
             "offer-bareboat-split",
             OfferType.bareboat,
             LegalMode.commercial_charter,
-            "Catamaran 42′ — Split sans skipper",
+            "42′ Catamaran — Split bareboat",
             "port-split",
             None,
             890.0,
@@ -280,7 +277,7 @@ def _seed_sample_offers(db: Session) -> None:
             "offer-skippered-cannes",
             OfferType.skippered_charter,
             LegalMode.commercial_charter,
-            "Voilier 50′ — Cannes avec skipper pro",
+            "50′ Sailboat — Cannes with a professional skipper",
             "port-cannes",
             "port-porto",
             1450.0,
@@ -294,7 +291,7 @@ def _seed_sample_offers(db: Session) -> None:
             "offer-cabin-caribbean",
             OfferType.cabin,
             LegalMode.commercial_charter,
-            "Cabine double — Antigua → Miami",
+            "Double cabin — Antigua → Miami",
             "port-antigua",
             "port-miami",
             620.0,
@@ -308,7 +305,7 @@ def _seed_sample_offers(db: Session) -> None:
             "offer-bareboat-helsinki",
             OfferType.bareboat,
             LegalMode.commercial_charter,
-            "Baltique — Helsinki week-end",
+            "Baltic — Helsinki weekend",
             "port-helsinki",
             None,
             520.0,

@@ -24,6 +24,10 @@ class PriceBreakdown:
             "psp_fee_eur": float(self.psp_fee_eur),
             "naviboat_fee_eur": float(self.naviboat_fee_eur),
             "total_eur": float(self.total_eur),
+            "base_amount_cents": self.base_amount_cents,
+            "psp_fee_cents": self.psp_fee_cents,
+            "naviboat_fee_cents": self.naviboat_fee_cents,
+            "total_amount_cents": self.total_amount_cents,
             "currency": self.currency,
             "label_naviboat_fee": "Frais NaviBoat (prix coûtant + 0,01 €)",
         }

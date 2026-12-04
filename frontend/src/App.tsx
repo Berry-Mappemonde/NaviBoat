@@ -1,212 +1,262 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchBerryShowcase,
+  fetchCatalogStats,
+  fetchOffer,
+  fetchOfferCompliance,
   fetchOffers,
   fetchPorts,
-  fetchPricing,
-  type LegalMode,
+  fetchPricingCents,
+  fetchVoyages,
   type Offer,
-  type OfferType,
-  type PriceBreakdown,
-  type Voyage,
   type VoyageLeg,
 } from "./api";
+import { BerryShowcase } from "./components/BerryShowcase";
+import { OfferCard } from "./components/OfferCard";
+import { OfferDetails, StructuralCheck } from "./components/OfferDetails";
+import { OfferFilters } from "./components/OfferFilters";
+import { PriceBreakdown } from "./components/PriceBreakdown";
+import { formatCount } from "./format";
 import { MapView } from "./MapView";
+import {
+  emptyFilters,
+  filterOffers,
+  findOfferLeg,
+  hasScheduleFilter,
+  indexLegs,
+  readLocation,
+  writeLocation,
+  type LocationState,
+} from "./search";
 
-const OFFER_TYPES: { value: OfferType | ""; label: string }[] = [
-  { value: "", label: "Tous les types" },
-  { value: "bareboat", label: "Coque nue" },
-  { value: "skippered_charter", label: "Avec skipper" },
-  { value: "cabin", label: "Cabine" },
-  { value: "voyage_leg", label: "Leg de voyage" },
-];
+type Loader<T> = (signal: AbortSignal) => Promise<T>;
+type ReadResult<T> = { data: T; error?: never } | { data?: never; error: string };
 
-const LEGAL_MODES: { value: LegalMode | ""; label: string }[] = [
-  { value: "", label: "Tous les régimes" },
-  { value: "co_navigation", label: "Mode A — co-navigation" },
-  { value: "commercial_charter", label: "Mode B — commercial" },
-];
+function useRead<T>(load: Loader<T> | null) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ load: Loader<T>; attempt: number; value: ReadResult<T> }>();
+
+  useEffect(() => {
+    if (!load) return;
+    const controller = new AbortController();
+    const publish = (value: ReadResult<T>) => {
+      if (!controller.signal.aborted) setResult({ load, attempt, value });
+    };
+    void load(controller.signal).then(
+      data => publish({ data }),
+      error => publish({ error: error instanceof Error ? error.message : "The request failed." }),
+    );
+    return () => controller.abort();
+  }, [load, attempt]);
+
+  const value = result?.load === load && result.attempt === attempt ? result.value : undefined;
+  return {
+    data: value?.data,
+    error: value?.error,
+    loading: load !== null && !value,
+    retry: () => setAttempt(count => count + 1),
+  };
+}
+
+interface ReadStatusProps {
+  resource: string;
+  loading: boolean;
+  error?: string;
+  retry: () => void;
+}
+
+function ReadStatus({ resource, loading, error, retry }: ReadStatusProps) {
+  if (error) return (
+    <div className="resource-error">
+      <p className="error" role="alert">{error}</p>
+      <button className="secondary" type="button" onClick={retry}>Retry {resource}</button>
+    </div>
+  );
+  return loading ? <p className="meta" role="status">Loading {resource}…</p> : null;
+}
+
+const emptyOffers: Offer[] = [];
+const emptyLegs: VoyageLeg[] = [];
 
 export default function App() {
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [ports, setPorts] = useState<Awaited<ReturnType<typeof fetchPorts>>>([]);
-  const [berry, setBerry] = useState<Voyage | null>(null);
-  const [offerType, setOfferType] = useState<OfferType | "">("");
-  const [legalMode, setLegalMode] = useState<LegalMode | "">("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeLegId, setActiveLegId] = useState<string | null>(null);
-  const [pricing, setPricing] = useState<PriceBreakdown | null>(null);
-  const [view, setView] = useState<"explore" | "berry">("explore");
-
-  const loadOffers = useCallback(async () => {
-    const params: Record<string, string> = {};
-    if (offerType) params.offer_type = offerType;
-    if (legalMode) params.legal_mode = legalMode;
-    const data = await fetchOffers(params);
-    setOffers(data);
-  }, [offerType, legalMode]);
+  const [location, setLocation] = useState(() => readLocation(window.location.search));
+  const [draft, setDraft] = useState(location.filters);
+  const currentLocation = useRef(location);
+  const { filters, view, offerId } = location;
+  const detailsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    void loadOffers().catch(console.error);
-  }, [loadOffers]);
-
-  useEffect(() => {
-    void fetchPorts().then(setPorts).catch(console.error);
-    void fetchBerryShowcase().then(setBerry).catch(console.error);
+    const onPopState = () => {
+      const next = readLocation(window.location.search);
+      currentLocation.current = next;
+      setLocation(next);
+      setDraft(next.filters);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const selectedOffer = useMemo(
-    () => offers.find((o) => o.id === selectedId) ?? null,
-    [offers, selectedId]
+  const navigate = useCallback((update: Partial<LocationState>) => {
+    const next = { ...currentLocation.current, ...update };
+    const search = writeLocation(next);
+    if (search !== window.location.search) {
+      window.history.pushState(null, "", `${window.location.pathname}${search}${window.location.hash}`);
+      currentLocation.current = next;
+      setLocation(next);
+    }
+  }, []);
+
+  const type = view === "explore" ? filters.type || filters.skipper : "";
+  const mode = view === "explore" ? filters.mode : "";
+  const loadOffers = useCallback((signal: AbortSignal) => {
+    const params: Record<string, string> = {};
+    if (type) params.offer_type = type;
+    if (mode) params.legal_mode = mode;
+    return fetchOffers(params, signal);
+  }, [type, mode]);
+
+  const offers = useRead(loadOffers);
+  const ports = useRead(fetchPorts);
+  const voyages = useRead(fetchVoyages);
+  const berry = useRead(view === "berry" ? fetchBerryShowcase : null);
+  const stats = useRead(fetchCatalogStats);
+  const loadOffer = useCallback((signal: AbortSignal) => fetchOffer(offerId!, signal), [offerId]);
+  const loadCompliance = useCallback((signal: AbortSignal) => fetchOfferCompliance(offerId!, signal), [offerId]);
+  const detail = useRead(offerId ? loadOffer : null);
+  const compliance = useRead(detail.data ? loadCompliance : null);
+  const priceOfferId = detail.data?.id;
+  const base = detail.data?.base_amount_cents;
+  const loadPrice = useMemo(() => priceOfferId && base !== undefined
+    ? (signal: AbortSignal) => fetchPricingCents(base, signal)
+    : null, [priceOfferId, base]);
+  const price = useRead(loadPrice);
+
+  const portsById = useMemo(() => new Map(ports.data?.map(port => [port.id, port])), [ports.data]);
+  const legsById = useMemo(() => indexLegs([
+    ...(voyages.data ?? []), ...(berry.data ? [berry.data] : []),
+  ]), [voyages.data, berry.data]);
+  const catalogue = offers.data ?? emptyOffers;
+  const offersById = useMemo(() => new Map(catalogue.map(offer => [offer.id, offer])), [catalogue]);
+  const visibleOffers = useMemo(
+    () => filterOffers(catalogue, filters, portsById, legsById),
+    [catalogue, filters, portsById, legsById],
   );
 
+  const showcaseLegs = berry.data?.legs ?? emptyLegs;
+  const activeLegId = showcaseLegs.find(leg =>
+    offerId ? leg.offer_id === offerId : leg.id === location.legId)?.id ?? null;
+  const mapOffers = useMemo(() => {
+    if (view === "explore") return visibleOffers;
+    const ids = new Set(showcaseLegs.map(leg => leg.offer_id));
+    return catalogue.filter(offer => ids.has(offer.id));
+  }, [view, visibleOffers, catalogue, showcaseLegs]);
+  const originId = detail.data
+    ? detail.data.origin_port_id
+    : offerId ? offersById.get(offerId)?.origin_port_id : null;
+  const selectOffer = useCallback((id: string) => navigate({ offerId: id, legId: null }), [navigate]);
+  const selectLeg = useCallback((leg: VoyageLeg) =>
+    navigate({ view: "berry", legId: leg.id, offerId: leg.offer_id }), [navigate]);
+
   useEffect(() => {
-    if (!selectedOffer) {
-      setPricing(null);
-      return;
-    }
-    void fetchPricing(selectedOffer.base_amount_eur)
-      .then(setPricing)
-      .catch(console.error);
-  }, [selectedOffer]);
+    if (offerId) detailsRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [offerId]);
 
-  const onSelectLeg = (leg: VoyageLeg) => {
-    setActiveLegId(leg.id);
-    if (leg.offer_id) {
-      setSelectedId(leg.offer_id);
-      setView("berry");
-    }
-  };
-
-  const legalLabel = (mode: LegalMode) =>
-    mode === "co_navigation" ? "Mode A — co-navigation" : "Mode B — charter commercial";
+  const filtersWaiting = (Boolean(filters.area) && !ports.data) ||
+    (hasScheduleFilter(filters) && !voyages.data);
+  const legWithoutOffer = showcaseLegs.find(leg => leg.id === activeLegId && !leg.offer_id);
+  const offerDetails = offerId && (
+    <section className="offer-details" aria-label="Offer details" ref={detailsRef} aria-busy={detail.loading}>
+      <div className="details-actions">
+        <button className="secondary" type="button"
+          onClick={() => navigate({ offerId: null, legId: null })}>Close details</button>
+      </div>
+      {detail.data ? (
+        <OfferDetails
+          offer={detail.data}
+          leg={findOfferLeg(detail.data, legsById)}
+          ports={portsById}
+          compliance={compliance.data ? <StructuralCheck result={compliance.data} /> :
+            <ReadStatus resource="structural check" {...compliance} />}
+          price={price.data ? <PriceBreakdown price={price.data} offer={detail.data} onRetry={price.retry} /> :
+            <ReadStatus resource="price preview" {...price} />}
+        />
+      ) : <ReadStatus resource="offer details" {...detail} />}
+    </section>
+  );
 
   return (
     <div className="app-shell">
       <header>
         <div>
           <h1>NaviBoat</h1>
-          <p>Carte mondiale — coque nue, skipper, cabine et legs · tarif coûtant + 0,01 €</p>
+          <p>Worldwide maritime marketplace</p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <button className={view === "explore" ? "" : "secondary"} type="button" onClick={() => setView("explore")}>
-            Explorer
-          </button>
-          <button className={view === "berry" ? "" : "secondary"} type="button" onClick={() => setView("berry")}>
-            Berry-Mappemonde
-          </button>
-          <span className="badge">31 780 marinas · 4 195 AMP · 285 ZEE (BI)</span>
-        </div>
+        <nav aria-label="Main navigation" className="actions">
+          <button className={view === "explore" ? "" : "secondary"} type="button" aria-current={view === "explore" ? "page" : undefined}
+            onClick={() => navigate({ view: "explore", legId: null, offerId: null })}>Explore</button>
+          <button className={view === "berry" ? "" : "secondary"} type="button" aria-current={view === "berry" ? "page" : undefined}
+            onClick={() => navigate({ view: "berry", legId: null, offerId: null })}>Berry-Mappemonde</button>
+        </nav>
       </header>
 
-      <div className="layout">
-        <aside className="sidebar">
+      <main className="layout">
+        <aside className="sidebar" aria-label="Marketplace">
+          {view === "explore" && offerDetails}
           {view === "explore" ? (
-            <>
-              <div className="filters">
-                <label>
-                  Type d&apos;offre
-                  <select
-                    value={offerType}
-                    onChange={(e) => setOfferType(e.target.value as OfferType | "")}
-                  >
-                    {OFFER_TYPES.map((o) => (
-                      <option key={o.label} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Régime juridique
-                  <select
-                    value={legalMode}
-                    onChange={(e) => setLegalMode(e.target.value as LegalMode | "")}
-                  >
-                    {LEGAL_MODES.map((o) => (
-                      <option key={o.label} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              {offers.map((o) => (
-                <div
-                  key={o.id}
-                  className={`offer-card${selectedId === o.id ? " selected" : ""}`}
-                  onClick={() => setSelectedId(o.id)}
-                  onKeyDown={(e) => e.key === "Enter" && setSelectedId(o.id)}
-                  role="button"
-                  tabIndex={0}
-                >
-                  <h3>{o.title}</h3>
-                  <div className="meta">
-                    {o.offer_type} · {legalLabel(o.legal_mode)}
-                  </div>
-                  {o.daily_cost_cap_per_person_eur != null && (
-                    <div className="meta">Plafond Mode A : {o.daily_cost_cap_per_person_eur} € / jour / pers.</div>
-                  )}
-                  <div className="price-line">Base : {o.base_amount_eur.toFixed(2)} €</div>
-                </div>
-              ))}
-            </>
+            <OfferFilters filters={draft} onChange={setDraft}
+              onApply={() => {
+                const applied = { ...draft, area: draft.area.trim() };
+                setDraft(applied);
+                navigate({ filters: applied });
+              }}
+              onReset={() => {
+                setDraft(emptyFilters);
+                navigate({ filters: emptyFilters });
+              }} />
           ) : (
-            berry && (
-              <div>
-                <section className="showcase">
-                  <h2>{berry.title}</h2>
-                  <p className="meta">
-                    {berry.total_distance_nm?.toLocaleString("fr-FR")} milles nautiques · départ{" "}
-                    {berry.departure_date} · équipage de {berry.crew_size}
-                  </p>
-                  <div className="leg-list">
-                    {berry.legs.map((leg) => (
-                      <div
-                        key={leg.id}
-                        className={`leg-item${activeLegId === leg.id ? " active" : ""}`}
-                        onClick={() => onSelectLeg(leg)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => e.key === "Enter" && onSelectLeg(leg)}
-                      >
-                        <span>
-                          #{leg.leg_index + 1} {leg.origin_port_id} → {leg.dest_port_id}
-                        </span>
-                        <span>{leg.distance_nm ?? "—"} mn</span>
-                      </div>
-                    ))}
-                  </div>
-                  <p className="meta" style={{ marginTop: "0.5rem" }}>
-                    Cliquez un leg sur la carte ou dans la liste pour réserver un poste (séquestre au départ du leg).
-                  </p>
-                </section>
-              </div>
-            )
+            berry.data ? (
+              <BerryShowcase voyage={berry.data} ports={portsById} offers={offersById}
+                activeLegId={activeLegId} onSelectLeg={selectLeg} />
+            ) : <ReadStatus resource="showcase" {...berry} />
           )}
 
-          {pricing && selectedOffer && (
-            <div className="breakdown">
-              <strong>Ventilation « coût + 0,01 € »</strong>
-              <div>Quote-part / base : {pricing.base_amount_eur.toFixed(2)} €</div>
-              <div>Frais paiement / séquestre (refacturation) : {pricing.psp_fee_eur.toFixed(2)} €</div>
-              <div>Frais NaviBoat : {pricing.naviboat_fee_eur.toFixed(2)} €</div>
-              <div>
-                <strong>Total : {pricing.total_eur.toFixed(2)} €</strong>
-              </div>
-            </div>
+          {view === "berry" && offerDetails}
+          {legWithoutOffer && <p role="status">This leg has no linked offer.</p>}
+
+          <ReadStatus resource="ports" {...ports} />
+          <ReadStatus resource="voyage legs" {...voyages} />
+          <ReadStatus resource="offers" {...offers} />
+          {view === "explore" && offers.data && !filtersWaiting && (
+            <section aria-label="Explore offers">
+              <p className="meta" role="status">
+                {visibleOffers.length === 0 ? "No offers match these filters." :
+                  `${visibleOffers.length} ${visibleOffers.length === 1 ? "offer" : "offers"}`}
+              </p>
+              {visibleOffers.map(offer => (
+                <OfferCard key={offer.id} offer={offer} ports={portsById}
+                  selected={offer.id === offerId} onSelect={selectOffer} />
+              ))}
+            </section>
           )}
+
+          <section className="catalogue meta" aria-label="Map catalogue">
+            {ports.data && <p>Ports loaded on the map · {formatCount(ports.data.length)}</p>}
+            <ReadStatus resource="catalogue counts" {...stats} />
+            {stats.data && (
+              <dl>
+                <dt>Blue Intelligence reference catalogue</dt>
+                <dd>{formatCount(stats.data.reference_catalog.marinas)} marinas · {formatCount(stats.data.reference_catalog.mpas)} MPAs · {formatCount(stats.data.reference_catalog.eezs)} EEZs</dd>
+                <dt>Ingested in NaviBoat</dt>
+                <dd>{formatCount(stats.data.ingested_counts.marinas)} marinas · {formatCount(stats.data.ingested_counts.mpas)} MPAs · {formatCount(stats.data.ingested_counts.eezs)} EEZs</dd>
+              </dl>
+            )}
+          </section>
         </aside>
 
-        <MapView
-          ports={ports}
-          offers={offers}
-          selectedOfferId={selectedId}
-          showcaseLegs={view === "berry" && berry ? berry.legs : []}
-          activeLegId={activeLegId}
-          onSelectLeg={onSelectLeg}
-        />
-      </div>
+        <MapView ports={portsById} offers={mapOffers} selectedOfferId={offerId}
+          selectedOriginId={originId ?? null} showcaseLegs={showcaseLegs} activeLegId={activeLegId}
+          onSelectLeg={selectLeg} onSelectOffer={selectOffer} />
+      </main>
     </div>
   );
 }

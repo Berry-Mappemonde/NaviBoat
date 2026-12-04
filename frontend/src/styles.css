@@ -21,6 +21,7 @@ body {
 
 .app-shell {
   min-height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -130,8 +131,7 @@ button.secondary {
   box-shadow: 0 0 0 1px var(--accent);
 }
 
-.offer-card h3 {
-  margin: 0 0 0.35rem;
+.offer-card .card-title {
   font-size: 0.95rem;
 }
 
@@ -152,13 +152,13 @@ button.secondary {
 
 .leaflet-container {
   width: 100%;
-  height: calc(100vh - 88px);
+  height: 100%;
   min-height: 480px;
   background: #0a1520;
 }
 
 .showcase {
-  margin-top: 1rem;
+  margin-bottom: 0.75rem;
   padding: 0.75rem;
   border-radius: 10px;
   background: #0c1e2d;
@@ -199,12 +199,209 @@ button.secondary {
   line-height: 1.45;
 }
 
+.sidebar,
+.map-pane {
+  min-width: 0;
+}
+
+.actions,
+.details-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.filter-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.schedule-filters {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.schedule-filters summary {
+  cursor: pointer;
+  padding: 0.55rem;
+}
+
+.filters fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0.55rem 0.55rem;
+}
+
+.filters fieldset p {
+  margin: 0 0 0.5rem;
+}
+
+.filters fieldset .filter-row {
+  margin-bottom: 0.55rem;
+}
+
+.filters input,
+.filters select {
+  min-width: 0;
+  width: 100%;
+  border-color: #58768a;
+}
+
+.filters input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.filters [aria-invalid="true"] {
+  border-color: #ffc3bc;
+}
+
+:where(button, input, select, summary, a, [tabindex]):focus-visible {
+  outline: 2px solid #7ee0ff;
+  outline-offset: 2px;
+}
+
+.offer-card,
+.leg-item {
+  color: var(--text);
+  text-align: left;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.offer-card {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 400;
+}
+
+.leg-item {
+  display: grid;
+  justify-content: stretch;
+  gap: 0.25rem;
+  font-weight: 400;
+  padding: 0.5rem;
+}
+
+.leg-item.active {
+  outline-offset: -1px;
+}
+
+.leg-item:focus-visible {
+  outline: 2px solid #7ee0ff;
+  outline-offset: -2px;
+}
+
+.mode-badge {
+  display: inline-block;
+  background: #1b3950;
+  color: #a2e7f5;
+  border-radius: 4px;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.76rem;
+}
+
+.mode-badge.commercial_charter {
+  color: var(--text);
+}
+
+.offer-details {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0c1e2d;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.details-actions {
+  justify-content: flex-end;
+}
+
+.offer-details h2,
+.showcase h3,
+.breakdown h3 {
+  font-size: 1rem;
+  margin: 0.5rem 0;
+}
+
+.offer-details p {
+  font-size: 0.85rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0.3rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd,
+.catalogue dd {
+  margin: 0;
+}
+
+.catalogue {
+  margin-top: 0.75rem;
+}
+
+.catalogue dt {
+  color: var(--text);
+}
+
+.catalogue dd {
+  margin-bottom: 0.5rem;
+}
+
+.error {
+  color: #ffc3bc;
+  font-size: 0.85rem;
+}
+
+.resource-error {
+  margin-bottom: 0.75rem;
+}
+
+.nb-port-marker {
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+}
+
+.offer-cluster {
+  display: grid;
+  place-items: center;
+  border: 2px solid #7ee0ff;
+  border-radius: 50%;
+  background: #1b3950;
+  color: var(--text);
+  font-weight: 700;
+}
+
 @media (max-width: 900px) {
+  .app-shell {
+    height: auto;
+  }
+
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    max-height: 50dvh;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
   }
 
   .leaflet-container {
-    height: 50vh;
+    height: 50dvh;
+    min-height: 320px;
   }
 }

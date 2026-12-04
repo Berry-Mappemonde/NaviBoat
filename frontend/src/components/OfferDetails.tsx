@@ -1,0 +1,85 @@
+import type { ReactNode } from "react";
+import type { Offer, OfferCompliance, Port, VoyageLeg } from "../api";
+import { formatCents, formatCount, formatDate, offerTypeLabels } from "../format";
+import { portName } from "../search";
+import { LegalModeBadge, LegalModeNotice } from "./LegalModeBadge";
+
+const productDescriptions: Record<Offer["offer_type"], string> = {
+  bareboat: "Whole-boat rental. No skipper is supplied with this offer.",
+  skippered_charter: "Whole-boat charter with a professional skipper.",
+  cabin: "Cabin on board. Skipper service is unspecified for this product.",
+  voyage_leg: "An individual leg of a longer voyage.",
+};
+
+interface Props {
+  offer: Offer;
+  ports: ReadonlyMap<string, Port>;
+  leg?: VoyageLeg;
+  compliance: ReactNode;
+  price: ReactNode;
+}
+
+export function StructuralCheck({ result }: { result: OfferCompliance }) {
+  return (
+    <div className="meta">
+      <p>{result.valid ? "Structural check passed." : "Structural check reported missing or inconsistent fields."}</p>
+      {result.errors.length > 0 && (
+        <ul>{result.errors.map(error => <li key={error}>{error}</li>)}</ul>
+      )}
+    </div>
+  );
+}
+
+export function OfferDetails({ offer, ports, leg, compliance, price }: Props) {
+  const costSharing = offer.legal_mode === "co_navigation";
+  const suppliedProfessional = offer.offer_type === "skippered_charter" || offer.offer_type === "voyage_leg";
+  return (
+    <>
+      <h2>{offer.title}</h2>
+      <p className="meta">{offerTypeLabels[offer.offer_type]} <LegalModeBadge mode={offer.legal_mode} /></p>
+      {!offer.is_active && <p role="status">This offer is inactive.</p>}
+      <p>{productDescriptions[offer.offer_type]}</p>
+      <p>{offer.description || "No description provided."}</p>
+      <dl className="facts">
+        <dt>Origin</dt><dd>{portName(ports, offer.origin_port_id)}</dd>
+        <dt>Destination</dt><dd>{offer.dest_port_id ? portName(ports, offer.dest_port_id) : "Unspecified"}</dd>
+        {offer.offer_type === "voyage_leg" ? (
+          <>
+            <dt>Scheduled departure</dt><dd>{formatDate(leg?.departure_at ?? null)}</dd>
+            <dt>Estimated arrival</dt><dd>{formatDate(leg?.arrival_eta ?? null)}</dd>
+            <dt>Berths left</dt><dd>{formatCount(leg?.berths_left ?? null)}</dd>
+            <dt>Total berths</dt><dd>{formatCount(leg?.berths_total ?? null)}</dd>
+          </>
+        ) : (
+          <><dt>Rental availability</dt><dd>Unknown</dd></>
+        )}
+      </dl>
+      <LegalModeNotice mode={offer.legal_mode} />
+      {costSharing && (
+        <dl className="facts">
+          <dt>Daily cost cap per person</dt><dd>{formatCents(offer.daily_cost_cap_per_person_cents, offer.currency)}</dd>
+          <dt>Zero profit</dt><dd>{offer.zero_profit_acknowledged ? "Acknowledged" : "Unacknowledged"}</dd>
+          <dt>Skipper’s equal share</dt><dd>{offer.skipper_equal_share ? "Declared" : "Undeclared"}</dd>
+        </dl>
+      )}
+      {price}
+      {!costSharing && (
+        <dl className="facts">
+          <dt>Commercial-use vessel (NUC or flag equivalent)</dt>
+          <dd>{offer.nuc_flag === null ? "Undeclared" : offer.nuc_flag ? "Declared" : "Declared absent"}</dd>
+          {offer.offer_type !== "bareboat" && (
+            <>
+              <dt>{suppliedProfessional ? "Required professional credential" : "Professional credential declaration"}</dt>
+              <dd>{offer.skipper_credential || "Undeclared"}</dd>
+            </>
+          )}
+          <dt>Passenger liability insurance reference</dt>
+          <dd>{offer.passenger_liability_insurance_ref || "Undeclared"}</dd>
+          <dt>Deposit outside the quoted total</dt>
+          <dd>{offer.deposit_amount_cents === null ? "Unspecified" : formatCents(offer.deposit_amount_cents, offer.currency)}</dd>
+        </dl>
+      )}
+      {compliance}
+    </>
+  );
+}
