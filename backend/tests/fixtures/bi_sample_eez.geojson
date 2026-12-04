@@ -1,0 +1,21 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "source_id": "eez-1", "name": "Sample EEZ" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [6.5, 42.5],
+            [8.5, 42.5],
+            [8.5, 44.5],
+            [6.5, 44.5],
+            [6.5, 42.5]
+          ]
+        ]
+      }
+    }
+  ]
+}

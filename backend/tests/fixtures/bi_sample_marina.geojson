@@ -1,0 +1,10 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "source_id": "marina-ingest-1", "name": "Ingest Test Marina", "country_code": "FR" },
+      "geometry": { "type": "Point", "coordinates": [7.02, 43.02] }
+    }
+  ]
+}

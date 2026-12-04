@@ -40,6 +40,8 @@ def test_catalog_stats(client):
     assert j["marinas_reference_count"] == 31780
     assert j["mpa_reference_count"] == 4195
     assert j["eez_reference_count"] == 285
+    assert j["ingested_counts"]["marinas"] >= 1
+    assert j["reference_catalog"]["eezs"] == 285
 
 
 def test_berry_leg_distances_sum_to_total(client):

@@ -4,7 +4,13 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.port import Port
-from app.schemas.common import CatalogStatsOut, PortOut
+from app.schemas.common import (
+    CatalogStatsOut,
+    IngestedCountsOut,
+    LastGeoIngestRunOut,
+    PortOut,
+    ReferenceCatalogOut,
+)
 
 router = APIRouter(prefix="/ports", tags=["ports"])
 
@@ -36,8 +42,34 @@ def list_ports(
 
 @router.get("/catalog/stats", response_model=CatalogStatsOut)
 def catalog_stats(db: Session = Depends(get_db)):
+    from app.models.geo import Eez, GeoIngestRun, Mpa
     from app.models.offer import Offer
 
     ports_count = db.query(func.count(Port.id)).scalar() or 0
+    marina_count = db.query(func.count(Port.id)).filter(Port.is_marina.is_(True)).scalar() or 0
+    mpa_count = db.query(func.count(Mpa.id)).scalar() or 0
+    eez_count = db.query(func.count(Eez.id)).scalar() or 0
     offers_count = db.query(func.count(Offer.id)).scalar() or 0
-    return CatalogStatsOut(ports_seeded=ports_count, offers_count=offers_count)
+
+    ingest_runs = db.query(GeoIngestRun).order_by(GeoIngestRun.ingested_at.desc()).limit(5).all()
+    last_runs = [
+        LastGeoIngestRunOut(
+            source_version=run.source_version,
+            entity_kind=run.entity_kind,
+            record_count=int(run.record_count),
+            ingested_at=run.ingested_at.isoformat(),
+        )
+        for run in ingest_runs
+    ]
+
+    return CatalogStatsOut(
+        reference_catalog=ReferenceCatalogOut(),
+        ingested_counts=IngestedCountsOut(
+            marinas=marina_count,
+            mpas=mpa_count,
+            eezs=eez_count,
+        ),
+        ports_seeded=ports_count,
+        offers_count=offers_count,
+        last_geo_ingest_runs=last_runs,
+    )

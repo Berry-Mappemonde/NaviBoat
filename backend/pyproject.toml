@@ -50,6 +50,8 @@ module = [
     "app.api.routes.*",
     "app.services.pricing",
     "app.services.escrow",
+    "app.ingest.*",
+    "app.models.geo_types",
 ]
 disable_error_code = [
     "attr-defined",
@@ -57,6 +59,10 @@ disable_error_code = [
     "arg-type",
     "call-overload",
 ]
+
+[[tool.mypy.overrides]]
+module = ["shapely", "shapely.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

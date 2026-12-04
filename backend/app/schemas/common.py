@@ -123,9 +123,31 @@ class EscrowOut(BaseModel):
     released_at: str | None = None
 
 
+class ReferenceCatalogOut(BaseModel):
+    marinas: int = 31780
+    mpas: int = 4195
+    eezs: int = 285
+
+
+class IngestedCountsOut(BaseModel):
+    marinas: int
+    mpas: int
+    eezs: int
+
+
+class LastGeoIngestRunOut(BaseModel):
+    source_version: str
+    entity_kind: str
+    record_count: int
+    ingested_at: str
+
+
 class CatalogStatsOut(BaseModel):
     marinas_reference_count: int = 31780
     mpa_reference_count: int = 4195
     eez_reference_count: int = 285
+    reference_catalog: ReferenceCatalogOut = ReferenceCatalogOut()
+    ingested_counts: IngestedCountsOut
     ports_seeded: int
     offers_count: int
+    last_geo_ingest_runs: list[LastGeoIngestRunOut] = []
