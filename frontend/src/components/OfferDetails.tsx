@@ -74,7 +74,8 @@ export function OfferDetails({ offer, ports, leg, compliance, price }: Props) {
             </>
           )}
           <dt>Passenger liability insurance reference</dt>
-          <dd>{offer.passenger_liability_insurance_ref || "Undeclared"}</dd>
+          <dd>{offer.insurance_policy_id && offer.passenger_liability_insurance_ref ?
+            "Policy on file" : offer.passenger_liability_insurance_ref || "Undeclared"}</dd>
           <dt>Deposit outside the quoted total</dt>
           <dd>{offer.deposit_amount_cents === null ? "Unspecified" : formatCents(offer.deposit_amount_cents, offer.currency)}</dd>
         </dl>

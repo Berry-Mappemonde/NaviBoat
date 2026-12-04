@@ -11,7 +11,7 @@ router = APIRouter(prefix="/voyages", tags=["voyages"])
 def _voyage_to_out(v: Voyage) -> VoyageOut:
     legs = []
     for leg in v.legs:
-        offer_id = leg.offer.id if leg.offer else None
+        offer_id = leg.offer.id if leg.offer and leg.offer.is_active else None
         legs.append(
             VoyageLegOut(
                 id=leg.id,

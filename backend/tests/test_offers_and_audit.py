@@ -1,9 +1,11 @@
 import os
 
 import pytest
+from app.auth.jwt import create_access_token
 from app.models.audit import AuditLog
-from app.models.enums import LegalMode, OfferType
+from app.models.enums import LegalMode, OfferType, UserRole
 from app.models.offer import Offer
+from app.models.user import User
 from app.money import eur_to_cents
 from app.services.audit import append_audit_log, verify_audit_chain
 from app.services.offers import LegalModeImmutableError, assert_legal_mode_mutable
@@ -15,7 +17,16 @@ from sqlalchemy.orm import Session
 POSTGRES = os.environ.get("NAVIBOAT_DATABASE_URL", "").startswith("postgresql")
 
 
-def test_create_mode_a_voyage_leg(client: TestClient):
+@pytest.fixture
+def publisher_headers(db_session: Session):
+    user = User(email="publisher@example.com", full_name="Publisher", role=UserRole.admin)
+    db_session.add(user)
+    db_session.commit()
+    token = create_access_token(subject=user.id, role=user.role.value, email=user.email)
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_create_mode_a_voyage_leg(client: TestClient, publisher_headers):
     payload = {
         "id": "offer-test-mode-a",
         "offer_type": "voyage_leg",
@@ -24,12 +35,12 @@ def test_create_mode_a_voyage_leg(client: TestClient):
         "voyage_id": "voyage-med-hop",
         "origin_port_id": "port-lorient",
         "dest_port_id": "port-cadiz",
-        "base_amount_eur": 120.0,
+        "base_amount_eur": 40.0,
         "daily_cost_cap_per_person_eur": 40.0,
         "zero_profit_acknowledged": True,
         "skipper_equal_share": True,
     }
-    response = client.post("/api/offers", json=payload)
+    response = client.post("/api/offers", json=payload, headers=publisher_headers)
     assert response.status_code == 201
     body = response.json()
     assert body["id"] == payload["id"]
@@ -37,7 +48,7 @@ def test_create_mode_a_voyage_leg(client: TestClient):
     assert body["daily_cost_cap_per_person_eur"] == 40.0
 
 
-def test_create_mode_b_cabin(client: TestClient):
+def test_create_mode_b_cabin_draft(client: TestClient, publisher_headers):
     payload = {
         "id": "offer-test-mode-b-cabin",
         "offer_type": "cabin",
@@ -47,12 +58,13 @@ def test_create_mode_b_cabin(client: TestClient):
         "nuc_flag": True,
         "passenger_liability_insurance_ref": "RC-TEST-001",
     }
-    response = client.post("/api/offers", json=payload)
+    response = client.post("/api/offers", json=payload, headers=publisher_headers)
     assert response.status_code == 201
     assert response.json()["offer_type"] == "cabin"
+    assert response.json()["is_active"] is False
 
 
-def test_reject_non_compliant_mode_a_via_api(client: TestClient):
+def test_reject_non_compliant_mode_a_via_api(client: TestClient, publisher_headers):
     payload = {
         "id": "offer-bad-mode-a",
         "offer_type": "voyage_leg",
@@ -65,11 +77,11 @@ def test_reject_non_compliant_mode_a_via_api(client: TestClient):
         "zero_profit_acknowledged": True,
         "skipper_equal_share": True,
     }
-    response = client.post("/api/offers", json=payload)
+    response = client.post("/api/offers", json=payload, headers=publisher_headers)
     assert response.status_code == 422
 
 
-def test_reject_non_compliant_mode_b_via_api(client: TestClient):
+def test_reject_non_compliant_mode_b_via_api(client: TestClient, publisher_headers):
     payload = {
         "id": "offer-bad-mode-b",
         "offer_type": "bareboat",
@@ -77,26 +89,31 @@ def test_reject_non_compliant_mode_b_via_api(client: TestClient):
         "title": "Missing NUC",
         "base_amount_eur": 1000.0,
         "passenger_liability_insurance_ref": "RC-X",
+        "is_active": True,
     }
-    response = client.post("/api/offers", json=payload)
+    response = client.post("/api/offers", json=payload, headers=publisher_headers)
     assert response.status_code == 422
 
 
-def test_patch_rejects_legal_mode_change_when_published(client: TestClient):
+def test_patch_rejects_legal_mode_change_when_published(client: TestClient, publisher_headers):
     offer = client.get("/api/offers/offer-leg-med-modea").json()
     assert offer["is_active"] is True
     response = client.patch(
         f"/api/offers/{offer['id']}",
         json={"legal_mode": "commercial_charter"},
+        headers=publisher_headers,
     )
     assert response.status_code == 409
 
 
-def test_patch_allowed_title_update_and_audit(client: TestClient, db_session: Session):
+def test_patch_allowed_title_update_and_audit(
+    client: TestClient, db_session: Session, publisher_headers
+):
     offer_id = "offer-leg-med-modea"
     response = client.patch(
         f"/api/offers/{offer_id}",
         json={"title": "Updated co-nav title"},
+        headers=publisher_headers,
     )
     assert response.status_code == 200
     assert response.json()["title"] == "Updated co-nav title"
@@ -104,9 +121,12 @@ def test_patch_allowed_title_update_and_audit(client: TestClient, db_session: Se
     assert ("offer.updated",) in actions
 
 
-def test_audit_chain_integrity_after_create(client: TestClient, db_session: Session):
-    client.post(
+def test_audit_chain_integrity_after_create(
+    client: TestClient, db_session: Session, publisher_headers
+):
+    response = client.post(
         "/api/offers",
+        headers=publisher_headers,
         json={
             "id": "offer-audit-chain",
             "offer_type": "cabin",
@@ -117,6 +137,7 @@ def test_audit_chain_integrity_after_create(client: TestClient, db_session: Sess
             "passenger_liability_insurance_ref": "RC-AUDIT",
         },
     )
+    assert response.status_code == 201
     errors = verify_audit_chain(db_session)
     assert errors == []
 

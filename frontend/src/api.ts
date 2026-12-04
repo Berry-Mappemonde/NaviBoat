@@ -24,6 +24,10 @@ export interface Offer {
   deposit_amount_eur: number | null;
   deposit_amount_cents: number | null;
   is_active: boolean;
+  vessel_id?: string | null;
+  skipper_credential_id?: string | null;
+  insurance_policy_id?: string | null;
+  published_at?: string | null;
 }
 
 export interface OfferCompliance {
@@ -169,3 +173,245 @@ export function fetchPricingCents(baseCents: number, signal?: AbortSignal) {
   const qs = new URLSearchParams({ base_amount_cents: String(baseCents) });
   return read<PriceBreakdown>(`/pricing/preview?${qs}`, "price preview", signal);
 }
+
+export type UserRole = "guest" | "crew" | "captain" | "owner" | "ops_compliance" | "finance" | "admin";
+
+export interface AccountUser {
+  id: string;
+  full_name: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface VesselInput {
+  name: string;
+  registration_number: string;
+  flag_state: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface Vessel extends VesselInput {
+  id: string;
+  nuc_verified: boolean;
+  nuc_verified_at: string | null;
+}
+
+export type CredentialType = "capitaine_200" | "bacpn" | "titre_etranger";
+export interface CredentialInput {
+  credential_type: CredentialType;
+  reference_number: string;
+  issued_at: string;
+  expires_at: string;
+}
+
+export interface Credential extends CredentialInput {
+  id: string;
+  verified_at: string | null;
+}
+
+export interface CredentialGrant {
+  publisher_id: string;
+  publisher_email: string;
+  granted_at: string;
+}
+
+export interface PolicyInput {
+  provider: string;
+  policy_number: string;
+  passenger_liability_covered: boolean;
+  valid_from: string;
+  valid_until: string;
+}
+
+export interface Policy extends PolicyInput {
+  id: string;
+  vessel_id: string;
+  verified_at: string | null;
+}
+
+export interface NauticalCVInput {
+  summary: string;
+  miles_logged: number;
+}
+
+export interface NauticalCV extends NauticalCVInput {
+  id: string;
+  id_verified_at: string | null;
+  cv_verified_at: string | null;
+}
+
+export type EvidenceKind = "vessel_nuc" | "skipper_license" | "passenger_liability" | "identity" | "nautical_cv";
+export type EntityType = "vessel" | "skipper_credential" | "insurance_policy" | "nautical_cv";
+export type ReviewDecision = "approved" | "rejected";
+type EvidenceStatus = "pending" | ReviewDecision;
+
+export interface EvidenceTarget {
+  entity_type: EntityType;
+  entity_id: string;
+  doc_kind: EvidenceKind;
+}
+
+export interface EvidenceDocument extends EvidenceTarget {
+  id: string;
+  owner_user_id: string;
+  status: EvidenceStatus;
+  sha256: string;
+  rejection_reason: string | null;
+  uploaded_at: string | null;
+}
+
+export interface ReviewDocument extends EvidenceDocument {
+  stale: boolean;
+  subject: Vessel | Credential | Policy | NauticalCV | null;
+}
+
+export interface ReviewAudit {
+  document_id: string;
+  sequence_no: number;
+  actor_id: string | null;
+  created_at: string;
+  status: ReviewDecision;
+  reason: string;
+}
+
+export interface OfferDraft {
+  offer_type: OfferType;
+  legal_mode: LegalMode;
+  title: string;
+  description: string | null;
+  origin_port_id: string | null;
+  dest_port_id: string | null;
+  voyage_id: string | null;
+  voyage_leg_id: string | null;
+  base_amount_cents: number;
+  daily_cost_cap_per_person_cents: number | null;
+  skipper_equal_share: boolean;
+  zero_profit_acknowledged: boolean;
+  deposit_amount_cents: number | null;
+  vessel_id: string | null;
+  skipper_credential_id: string | null;
+  insurance_policy_id: string | null;
+}
+
+export const mayPublish = (user: AccountUser) => ["captain", "owner", "admin"].includes(user.role);
+export const mayReview = (user: AccountUser) => ["ops_compliance", "admin"].includes(user.role);
+
+async function apiFailure(response: Response): Promise<never> {
+  const body: { detail?: unknown } | null = await response.json().catch(() => null);
+  if (typeof body?.detail === "string") throw new ApiError(response.status, body.detail);
+  if (Array.isArray(body?.detail)) {
+    const messages = body.detail.map((item: { msg?: string }) => item.msg).filter(Boolean);
+    if (messages.length) throw new ApiError(response.status, messages.join(". "));
+  }
+  throw new ApiError(response.status, `Request failed (HTTP ${response.status}).`);
+}
+
+function authorization(token: string) {
+  return { Authorization: `Bearer ${token}` };
+}
+
+async function request<T>(path: string, token?: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${API}${path}`, {
+    method,
+    signal,
+    headers: {
+      ...(token ? authorization(token) : {}),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) return apiFailure(response);
+  return response.status === 204 ? undefined as T : response.json();
+}
+
+export async function authenticate(email: string, password: string, name?: string) {
+  const { access_token } = await request<{ access_token: string }>(
+    name === undefined ? "/auth/login" : "/auth/register", undefined, "POST",
+    { email, password, ...(name === undefined ? {} : { full_name: name }) },
+  );
+  return { token: access_token, user: await getAccount(access_token) };
+}
+
+export const getAccount = (token: string, signal?: AbortSignal) =>
+  request<AccountUser>("/me", token, "GET", undefined, signal);
+
+interface Transfer {
+  url: string;
+  method: "GET" | "PUT";
+}
+
+async function transfer(link: Transfer, token: string, file?: File): Promise<Response> {
+  const url = new URL(link.url, window.location.origin);
+  if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/documents/")) {
+    throw new Error("Invalid document transfer link.");
+  }
+  const response = await fetch(url, {
+    method: link.method,
+    headers: authorization(token),
+    body: file,
+  });
+  if (!response.ok) return apiFailure(response);
+  return response;
+}
+
+function records<T, Input>(path: string, token: string) {
+  return {
+    list: (signal?: AbortSignal) => request<T[]>(path, token, "GET", undefined, signal),
+    create: (body: Input) => request<T>(path, token, "POST", body),
+    replace: (id: string, body: Input) => request<T>(`${path}/${encodeURIComponent(id)}`, token, "PUT", body),
+    archive: (id: string) => request<void>(`${path}/${encodeURIComponent(id)}`, token, "DELETE"),
+  };
+}
+
+export function accountApi(token: string) {
+  const documentPath = (id: string) => `/documents/${encodeURIComponent(id)}`;
+  const offerPath = (id: string) => `/offers/${encodeURIComponent(id)}`;
+  const publishersPath = (id: string) => `/skipper-credentials/${encodeURIComponent(id)}/publishers`;
+  return {
+    vessels: records<Vessel, VesselInput>("/vessels", token),
+    credentials: records<Credential, CredentialInput>("/skipper-credentials", token),
+    availableCredentials: (signal?: AbortSignal) =>
+      request<Credential[]>("/skipper-credentials/available", token, "GET", undefined, signal),
+    credentialGrants: (id: string, signal?: AbortSignal) =>
+      request<CredentialGrant[]>(publishersPath(id), token, "GET", undefined, signal),
+    shareCredential: (id: string, email: string) =>
+      request<CredentialGrant>(publishersPath(id), token, "PUT", { publisher_email: email }),
+    revokeCredential: (id: string, publisherId: string) =>
+      request<void>(`${publishersPath(id)}/${encodeURIComponent(publisherId)}`, token, "DELETE"),
+    policies: records<Policy, PolicyInput & { vessel_id?: string }>("/insurance-policies", token),
+    cv: (signal?: AbortSignal) => request<NauticalCV | null>("/nautical-cvs/me", token, "GET", undefined, signal),
+    saveCV: (body: NauticalCVInput) => request<NauticalCV>("/nautical-cvs/me", token, "PUT", body),
+    archiveCV: () => request<void>("/nautical-cvs/me", token, "DELETE"),
+    documents: (signal?: AbortSignal) => request<EvidenceDocument[]>("/documents", token, "GET", undefined, signal),
+    withdraw: (id: string) => request<void>(documentPath(id), token, "DELETE"),
+    upload: async (target: EvidenceTarget, file: File) => {
+      if (!file.size || file.size > 5 * 1024 * 1024) throw new Error("Choose a file up to 5 MiB.");
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const doc = await request<EvidenceDocument>("/documents", token, "POST", { ...target, sha256 });
+      const link = await request<Transfer>(`${documentPath(doc.id)}/upload-url`, token, "POST");
+      await transfer(link, token, file);
+    },
+    download: async (doc: EvidenceDocument) => {
+      const link = await request<Transfer>(`${documentPath(doc.id)}/download-url`, token);
+      const response = await transfer(link, token);
+      const url = URL.createObjectURL(await response.blob());
+      const file = document.createElement("a");
+      file.href = url;
+      file.download = `${doc.doc_kind}-${doc.id}`;
+      file.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    queue: (signal?: AbortSignal) => request<ReviewDocument[]>("/compliance/queue", token, "GET", undefined, signal),
+    audit: (signal?: AbortSignal) => request<ReviewAudit[]>("/compliance/audit", token, "GET", undefined, signal),
+    review: (id: string, status: ReviewDecision, reason: string) =>
+      request<EvidenceDocument>(`/compliance/${encodeURIComponent(id)}/review`, token, "POST", { status, reason }),
+    offers: (signal?: AbortSignal) => request<Offer[]>("/offers/mine", token, "GET", undefined, signal),
+    createDraft: (body: OfferDraft) => request<Offer>("/offers", token, "POST", body),
+    updateDraft: (id: string, body: Omit<OfferDraft, "offer_type">) => request<Offer>(offerPath(id), token, "PATCH", body),
+    publish: (id: string) => request<Offer>(`${offerPath(id)}/publish`, token, "POST"),
+    unpublish: (id: string) => request<Offer>(offerPath(id), token, "PATCH", { is_active: false }),
+  };
+}
+
+export type AccountApi = ReturnType<typeof accountApi>;

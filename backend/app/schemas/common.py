@@ -1,7 +1,10 @@
 from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal, Self
+from uuid import uuid4
 
 from app.models.enums import LegalMode, OfferType
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
 class PriceBreakdownOut(BaseModel):
@@ -29,34 +32,64 @@ class PortOut(BaseModel):
     is_marina: bool = True
 
 
-class OfferCreate(BaseModel):
-    id: str
-    offer_type: OfferType
-    legal_mode: LegalMode
-    title: str
-    description: str | None = None
-    origin_port_id: str | None = None
-    dest_port_id: str | None = None
-    voyage_id: str | None = None
-    voyage_leg_id: str | None = None
-    base_amount_eur: float
-    currency: str = "EUR"
-    daily_cost_cap_per_person_eur: float | None = None
-    zero_profit_acknowledged: bool = False
-    skipper_equal_share: bool = False
-    nuc_flag: bool | None = None
-    skipper_credential: str | None = None
-    passenger_liability_insurance_ref: str | None = None
-    deposit_amount_eur: float | None = None
-    is_active: bool = True
+OfferId = Annotated[
+    str, StringConstraints(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+]
+Cents = Annotated[int, Field(strict=True, ge=0, le=2**63 - 1)]
+Euro = Annotated[Decimal, Field(ge=0, le=Decimal("92233720368547758.07"))]
+OfferTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)]
 
 
 class OfferUpdate(BaseModel):
-    title: str | None = None
+    model_config = ConfigDict(extra="forbid")
+
+    title: OfferTitle | None = None
     description: str | None = None
     legal_mode: LegalMode | None = None
-    base_amount_eur: float | None = None
+    origin_port_id: OfferId | None = None
+    dest_port_id: OfferId | None = None
+    voyage_id: OfferId | None = None
+    voyage_leg_id: OfferId | None = None
+    base_amount_cents: Cents | None = None
+    base_amount_eur: Euro | None = None
+    daily_cost_cap_per_person_cents: Cents | None = None
+    daily_cost_cap_per_person_eur: Euro | None = None
+    deposit_amount_cents: Cents | None = None
+    deposit_amount_eur: Euro | None = None
+    zero_profit_acknowledged: bool = False
+    skipper_equal_share: bool = False
+    commercial_invoice_requested: bool = False
+    vessel_id: OfferId | None = None
+    skipper_credential_id: OfferId | None = None
+    insurance_policy_id: OfferId | None = None
     is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def unique_amount_units(self) -> Self:
+        for field in ("base_amount", "daily_cost_cap_per_person", "deposit_amount"):
+            if self.model_fields_set.issuperset({f"{field}_cents", f"{field}_eur"}):
+                raise ValueError(f"Supply one unit for {field}")
+        return self
+
+
+class OfferCreate(OfferUpdate):
+    id: OfferId = Field(default_factory=lambda: f"offer-{uuid4().hex}")
+    offer_type: OfferType
+    legal_mode: LegalMode
+    title: OfferTitle
+    currency: Literal["EUR"] = "EUR"
+    is_active: bool = False
+
+    # Legacy listing declarations may be sent, but never establish verified status.
+    nuc_flag: bool | None = None
+    skipper_credential: str | None = None
+    passenger_liability_insurance_ref: str | None = None
+
+    @model_validator(mode="after")
+    def require_base_amount(self) -> Self:
+        if self.base_amount_cents is None and self.base_amount_eur is None:
+            raise ValueError("A base amount is required")
+        return self
 
 
 class OfferOut(BaseModel):
@@ -84,6 +117,11 @@ class OfferOut(BaseModel):
     deposit_amount_eur: float | None
     deposit_amount_cents: int | None
     is_active: bool
+    vessel_id: str | None
+    skipper_credential_id: str | None
+    insurance_policy_id: str | None
+    published_at: datetime | None
+    commercial_invoice_requested: bool
 
 
 class VoyageLegOut(BaseModel):
@@ -121,6 +159,7 @@ class BookingOut(BaseModel):
     id: str
     offer_id: str
     guest_name: str
+    instant_book: bool
     status: str
 
 
