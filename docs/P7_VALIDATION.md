@@ -6,7 +6,7 @@ P7 starts from `f767f17f42fdb5284ecf5424a8af89177c1d3607`, the P6 merge in PR #1
 
 | Feature | Behavior |
 | --- | --- |
-| Messages | A signed-in guest can open a private enquiry on an active offer with a host. An enquiry stays between that guest and the host. A booking thread stays between the associated guest and host accounts. The server resolves recipients and scopes each read to the caller. The inbox shows the latest message per thread, and each conversation supports paging through older messages. |
+| Messages | A signed-in guest can open a private enquiry on an active offer with a host. An enquiry stays between that guest and the host. A booking thread stays between the associated guest and host accounts. The server resolves recipients and scopes each read to the caller. The inbox shows the latest message per thread, and each conversation supports paging through older messages. Opening Messages from a booking or offer loads that conversation directly, including threads beyond the first inbox page. |
 | Condition reports | Each participant can submit one check-in and one subsequent check-out on a confirmed or completed booking. Each report records the checklist, notes, and one to three photos or evidence references. The browser uploads JPEG, PNG, or WebP photos up to 1 MiB each. The API serves uploaded photos only to that booking’s participants. |
 | Dual reviews | Each participant can submit one review per booking. Eligibility uses the completed booking status, a P6 captured or later payout status, or the elapsed booked end date or leg arrival time on a confirmed booking. Guests review the skipper or owner, and hosts review the guest. |
 | Mode B contract | The API snapshots the text and its SHA-256 at booking creation. For existing Mode B bookings it creates a draft from the available booking details and persists it when signed or when the weather clause is triggered. Both signatures are tied to the same digest. Anonymous bookings can read the contract with the P6 booking token. Signing requires the participant’s account. |
@@ -26,6 +26,12 @@ The Phase P6 generic escrow endpoint directs weather requests to the booking’s
 | Playwright | Passed. All three P7 journeys passed in Chromium. A combined run also passed the three P6 checkout scenarios. |
 
 P7 Playwright uses a production Vite build, a local FastAPI server, and owned offers created with synthetic compliance records on the browser-only database. It exercises offer and booking messages, the mobile check-in and check-out flow, reviews from both participants, contract signatures, weather void and refund, and the demo beacon. Cloud egress blocks external raster tiles. Browser checks use the local API, route geometry, and vector catalogue.
+
+## Messaging follow-up
+
+The follow-up starts from the merged P7 revision, `82b0ea1d61c153de143a1bf87aeee7c5f996b58d` (PR #16). `GET /api/messages` accepts a single conversation selector, `thread_id`, `booking_id`, or `offer_id`. The regression tests verify that participants can open an older booking conversation directly and that an offer enquiry reveals only the caller's conversation with the host. In Chromium, the Mode A guest reopens the offer to see the host's reply, then verifies that the booking conversation contains its own messages.
+
+On December 4, 2026, the follow-up reran the backend and frontend checks above on separate Cloud test and browser databases. The P6-to-P7 migration and single-head check passed, along with all 124 pytest tests, 26 Vitest tests, and the production build. All three P7 Playwright journeys passed. The browser database recorded one captured, one voided, and one refunded escrow, plus a demo beacon record with an empty contact notification list.
 
 ## Reproduction
 

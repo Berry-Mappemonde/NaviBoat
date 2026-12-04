@@ -149,6 +149,15 @@ test("book a Mode A leg", async ({ page, browser }) => {
     await hostDrawer.getByRole("button", { name: /Where do we board/ }).click();
     await sendMessage(hostDrawer, "Board at the marina office.");
     await hostDrawer.getByRole("button", { name: "Close", exact: true }).click();
+    const enquiry = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/messages" && url.searchParams.get("offer_id") === `offer-p7-leg-${run}`;
+    });
+    await details.getByRole("button", { name: "Message host" }).click();
+    expect((await enquiry).ok()).toBeTruthy();
+    await expect(drawer.getByRole("list", { name: "Conversation messages" }))
+      .toContainText("Board at the marina office.");
+    await drawer.getByRole("button", { name: "Close", exact: true }).click();
     const bookings = await selectBooking(host, id);
     await bookings.getByRole("button", { name: "Confirm booking" }).click();
     await expect(bookings.getByText("Booking status · confirmed")).toBeVisible();
@@ -157,6 +166,7 @@ test("book a Mode A leg", async ({ page, browser }) => {
     await expect(trust.getByRole("region", { name: "Mode B contract and weather clause" })).toHaveCount(0);
     await trust.getByRole("button", { name: "Message booking participant" }).click();
     await sendMessage(drawer, "I will bring a life jacket.");
+    await expect(drawer.getByText("Where do we board?", { exact: true })).toHaveCount(0);
     await drawer.getByRole("button", { name: "Close", exact: true }).click();
 
     await trust.getByRole("button", { name: "Check-in, check-out and reviews" }).click();
