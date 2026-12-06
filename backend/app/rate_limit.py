@@ -4,7 +4,9 @@ from time import monotonic
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.client_ip import client_address
 from app.config import settings
+from app.publisher_quota import quota_response
 
 PUBLIC_READ_PREFIXES = ("/api/offers", "/api/ports", "/api/geo", "/api/voyages", "/api/pricing")
 AGENT_PATHS = {"/api/agent/llm", "/api/agent/llm/chat/completions"}
@@ -47,8 +49,7 @@ class RateLimitMiddleware:
         if scope["type"] == "http":
             path = scope["path"].rstrip("/")
             method = scope["method"]
-            client = scope.get("client")
-            address = client[0] if client else "unknown"
+            address = client_address(scope)
             limit = None
             if method == "POST" and path in AGENT_PATHS:
                 limit = self.agent.claim(
@@ -72,6 +73,9 @@ class RateLimitMiddleware:
                 )
             if limit:
                 bucket, retry = limit
+                if path in AGENT_PATHS:
+                    await quota_response(retry)(scope, receive, send)
+                    return
                 response = JSONResponse(
                     {
                         "error": {

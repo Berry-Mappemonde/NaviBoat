@@ -1,3 +1,5 @@
+import { naviboatApiOrigin } from "./apiOrigin";
+
 export type OfferType = "bareboat" | "skippered_charter" | "cabin" | "voyage_leg";
 export type LegalMode = "co_navigation" | "commercial_charter";
 
@@ -155,12 +157,24 @@ export class ApiError extends Error {
   }
 }
 
-const API = "/api";
+function apiUrl(path: string): string {
+  return `${naviboatApiOrigin()}/api${path}`;
+}
+
+function documentTransferUrl(link: string): URL {
+  const origin = naviboatApiOrigin();
+  const base = origin || window.location.origin;
+  const url = new URL(link, `${base}/`);
+  if (url.origin !== new URL(base).origin || !url.pathname.startsWith("/api/documents/")) {
+    throw new Error("Invalid document transfer link.");
+  }
+  return url;
+}
 
 async function read<T>(path: string, resource: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API}${path}`, { signal });
+    response = await fetch(apiUrl(path), { signal });
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new Error(`Could not load ${resource}. Check your connection and retry.`);
@@ -413,7 +427,7 @@ function authorization(token: string) {
 }
 
 async function request<T>(path: string, token?: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
+  const response = await fetch(apiUrl(path), {
     method,
     signal,
     headers: {
@@ -443,10 +457,7 @@ interface Transfer {
 }
 
 async function transfer(link: Transfer, token: string, file?: File): Promise<Response> {
-  const url = new URL(link.url, window.location.origin);
-  if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/documents/")) {
-    throw new Error("Invalid document transfer link.");
-  }
+  const url = documentTransferUrl(link.url);
   const response = await fetch(url, {
     method: link.method,
     headers: authorization(token),
@@ -585,7 +596,7 @@ async function bookingRequest<T>(path: string, key?: string, token?: string, bod
   if (accountToken) headers.set("Authorization", `Bearer ${accountToken}`);
   if (key) headers.set("Idempotency-Key", key);
   if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${API}/bookings${path}`, {
+  const response = await fetch(apiUrl(`/bookings${path}`), {
     method: key ? "POST" : "GET",
     headers,
     body: body && JSON.stringify(body),
@@ -716,14 +727,14 @@ export const postCheckEvent = (token: string, id: string, phase: CheckPhase, che
   request<CheckEvent>(`${bookingPath(id)}/check-events`, token, "POST",
     { phase, checklist_json: checklist, photos, notes });
 export async function fetchCheckPhoto(token: string, bookingId: string, photoId: string) {
-  const response = await fetch(`${API}${bookingPath(bookingId)}/check-photos/${encodeURIComponent(photoId)}`, {
+  const response = await fetch(apiUrl(`${bookingPath(bookingId)}/check-photos/${encodeURIComponent(photoId)}`), {
     headers: authorization(token),
   });
   if (!response.ok) return apiFailure(response);
   return response.blob();
 }
 export const readCharterContract = async (id: string, bookingToken: string, signal?: AbortSignal) => {
-  const response = await fetch(`${API}${bookingPath(id)}/contract`, {
+  const response = await fetch(apiUrl(`${bookingPath(id)}/contract`), {
     signal, headers: { "Booking-Token": bookingToken },
   });
   if (!response.ok) return apiFailure(response);

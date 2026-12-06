@@ -85,7 +85,8 @@ def test_public_reads_and_invalid_agent_attempts_have_separate_limits(client, mo
     assert client.post("/api/agent/llm", json={}).status_code == 400
     limited = client.post("/api/agent/llm/chat/completions", json={})
     assert limited.status_code == 429
-    assert limited.json()["error"]["code"] == "quota_exceeded"
+    assert limited.headers["content-type"].startswith("text/plain")
+    assert "add your own Otari key" in limited.text
     ticks += 56
     assert client.get("/api/offers").status_code == 200
     assert client.post("/api/agent/llm", json={}).status_code == 400

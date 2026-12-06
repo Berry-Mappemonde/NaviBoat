@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+#
+# Free web service only. Render applies a repository file named render.yaml, not this
+# file. Do not rename this file to render.yaml. Do not apply the paid root Blueprint
+# (Starter web, Starter private API, Basic Postgres). Create this one service by hand.
+#
+# Name the service naviboat-api so its URL is https://naviboat-api.onrender.com.
+# Omit NAVIBOAT_DATABASE_URL. Do not attach Postgres. SQLite plus the demo seed is enough.
+# Type secret values in the Render dashboard. This file has no secret values.
+
+services:
+  - type: web
+    name: naviboat-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeployTrigger: "commit"
+    envVars:
+      - key: NAVIBOAT_ENVIRONMENT
+        value: production
+      - key: NAVIBOAT_DEMO_SEED_ENABLED
+        value: "true"
+      - key: NAVIBOAT_CORS_ORIGINS
+        value: https://naviboat.onrender.com
+      - key: NAVIBOAT_AGENT_PROVIDER_URL
+        value: https://eu.api.otari.ai/api/v1
+      - key: NAVIBOAT_AGENT_PROVIDER_MODEL
+        value: alibaba/qwen3.8-flash
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: NAVIBOAT_JWT_SECRET
+        sync: false
+      - key: OTARI_API_KEY
+        sync: false
+      - key: NAVIBOAT_AGENT_PROVIDER_KEY
+        sync: false

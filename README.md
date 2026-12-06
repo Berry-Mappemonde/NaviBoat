@@ -45,7 +45,7 @@ To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`
 
 1. **Browse the marketplace.** In **Explore**, select an offer type and apply filters on the map. Open **Berry-Mappemonde** to explore the voyage legs. On a listing, open **Booking simulation** and choose seats or rental dates. The quote shows the amount, estimated PSP fee and EUR 0.01 NaviBoat fee. Mode B lists the separate simulated deposit. The simulation supports capture, arrival, payout and applicable invoice or cash-box steps.
 2. **Try the participant workflow.** Register a free guest account before booking. The guest and owner accounts use ordinary NaviBoat sign-in for signatures, messaging, condition reports and reviews. Create a disposable PostgreSQL/PostGIS database named `naviboat_p7_browser_<suffix>`, migrate and seed it, then run `PYTHONPATH=. python tests/fixtures/p7_browser.py` from `backend/` with `P7_FIXTURE_RUN` and `P7_HOST_PASSWORD` set. Sign in as `p7-host-<run>@example.com` with that disposable password to confirm the owned offers and exercise the host side. The fleet publishing and reviewer setup uses local roles described in the P3 instructions. [Participant setup](docs/P7_VALIDATION.md#reproduction) · [Publishing setup](docs/P3_VALIDATION.md)
-3. **Use the Agentic Assistant.** Keep **NaviBoat-funded inference** selected. A deployed publisher can set `NAVIBOAT_AGENT_PROVIDER_KEY` on the server. With no server key, the deterministic router handles local site actions and the partner demo using the same in-browser consent and booking review. The visitor needs no API key and pays no fee for these simulations.
+3. **Use the Agentic Assistant.** Keep **NaviBoat-funded inference** selected. A deployed publisher sets `OTARI_API_KEY` on the API service (`NAVIBOAT_AGENT_PROVIDER_KEY` remains a fallback alias). With no server key, the deterministic router handles local site actions and the partner demo using the same in-browser consent and booking review. The visitor needs no API key and pays no fee for these simulations. When the free allowance is used up, the chat shows a plain-text message asking the visitor to add their own Otari key.
 4. **Try the deterministic commands.** Enter a command and let its turn complete before sending the next one.
 
    | Command | Site action |
@@ -75,7 +75,44 @@ docker compose -f docker-compose.prod.yml up --build --wait
 
 Set `NAVIBOAT_DEMO_SEED_ENABLED=true` on a dedicated challenge demo database for the showcase and test offers. Production defaults to a migration-only startup. Keep the JWT secret stable across restarts. Production startup requires a unique secret of at least 32 bytes. Store deployment credentials in the service environment or secret store.
 
-The Render Blueprint defines the same Nginx edge, a private FastAPI service and a private PostgreSQL database in Frankfurt. It generates the JWT secret and supplies the database URL from the managed instance. Automatic deploys are disabled. Add the publisher provider key and demo seeding flag in the service environment when needed. The API relies on the edge to replace client-supplied forwarding headers. Keep the API on a trusted private network. [Render Blueprint](render.yaml)
+The root [Render Blueprint](render.yaml) defines a paid stack: a Starter Nginx edge, a Starter private FastAPI service and a Basic PostgreSQL database in Frankfurt. It generates the JWT secret and supplies the database URL from the managed instance. Automatic deploys are disabled. Do not apply that Blueprint for the free challenge deployment.
+
+## Free public API
+
+The public site stays the free static service at [https://naviboat.onrender.com](https://naviboat.onrender.com). Catalogue and assistant calls use a second free web service, [https://naviboat-api.onrender.com](https://naviboat-api.onrender.com). [render.free.yaml](render.free.yaml) describes only that service. Render does not apply it. Create the service by hand in the dashboard. Do not rename the file to `render.yaml`.
+
+| Setting | Value |
+| --- | --- |
+| Name | `naviboat-api` |
+| Runtime | Python |
+| Plan | `free` |
+| Branch | `main` |
+| Build | `pip install -r backend/requirements.txt` |
+| Start | `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Health check | `/api/health` |
+| Database | Omit `NAVIBOAT_DATABASE_URL`. SQLite and the demo seed. Do not add Render Postgres. |
+
+Set these environment variables in the Render dashboard. Never put `OTARI_API_KEY`, `NAVIBOAT_AGENT_PROVIDER_KEY` or `NAVIBOAT_JWT_SECRET` in git, a log or a pull request.
+
+| Key | Value |
+| --- | --- |
+| `NAVIBOAT_ENVIRONMENT` | `production` |
+| `NAVIBOAT_DEMO_SEED_ENABLED` | `true` |
+| `NAVIBOAT_JWT_SECRET` | Unique secret of at least 32 bytes. Generate it in the dashboard or with `openssl rand -hex 32` and paste it there. |
+| `NAVIBOAT_CORS_ORIGINS` | `https://naviboat.onrender.com` |
+| `OTARI_API_KEY` | Otari key for the EU gateway. Dashboard secret only. |
+| `NAVIBOAT_AGENT_PROVIDER_KEY` | Optional fallback alias for the same key. Leave unset when `OTARI_API_KEY` is set. |
+| `NAVIBOAT_AGENT_PROVIDER_URL` | `https://eu.api.otari.ai/api/v1` |
+| `NAVIBOAT_AGENT_PROVIDER_MODEL` | `alibaba/qwen3.8-flash` |
+| `FORWARDED_ALLOW_IPS` | `*` so quotas use the visitor address Render appends, not the proxy address. |
+
+A free web service spins down after 15 minutes without traffic. The next request can take about a minute while it starts. Open `https://naviboat-api.onrender.com/api/health` before a demo. The workspace includes 750 free instance hours per month. The disk is ephemeral: the SQLite catalogue is seeded again on startup. Do not add a card to lift a limit.
+
+The production frontend build calls `https://naviboat-api.onrender.com` unless `VITE_NAVIBOAT_API_ORIGIN` is set. Local `npm run dev` keeps relative `/api` and the Vite proxy. After this change is on `main`, let the static site rebuild so the manifest and scripts use the API origin.
+
+The API relies on Render's proxy plus `FORWARDED_ALLOW_IPS` for the visitor address. A client-supplied `X-Forwarded-For` prefix is not the quota bucket.
+
+API process settings:
 
 | Setting | Default or effect |
 | --- | --- |
@@ -86,8 +123,11 @@ The Render Blueprint defines the same Nginx edge, a private FastAPI service and 
 | `NAVIBOAT_AGENT_INGRESS_IP_MINUTE_REQUESTS`, `NAVIBOAT_AGENT_INGRESS_MINUTE_REQUESTS` | 30 per IP and 300 per API process per minute across both LLM routes, including rejected requests. |
 | `NAVIBOAT_AGENT_IP_MINUTE_REQUESTS`, `NAVIBOAT_AGENT_IP_DAY_REQUESTS`, `NAVIBOAT_AGENT_IP_DAY_TOKENS` | Database-backed valid inference limits of 20 requests/minute, 150 requests/day and 1,500,000 reserved tokens/day per IP. |
 | `NAVIBOAT_AGENT_DAY_REQUESTS`, `NAVIBOAT_AGENT_DAY_TOKENS` | At most 1,000 requests and 10,000,000 reserved tokens per UTC day, shared across workers. |
-| `NAVIBOAT_AGENT_PROVIDER_KEY`, `NAVIBOAT_AGENT_PROVIDER_URL`, `NAVIBOAT_AGENT_PROVIDER_MODEL` | Optional publisher credential, configured HTTPS router and pinned model. The defaults use Otari and `alibaba/qwen3.8-flash`. |
-| `NAVIBOAT_CORS_ORIGINS` | Comma-separated browser origins for API routes with account credentials. Public health and agent artifacts allow credential-free cross-origin reads. |
+| `OTARI_API_KEY`, `NAVIBOAT_AGENT_PROVIDER_KEY` | Publisher credential read only on the server. `OTARI_API_KEY` wins. The second name is the fallback alias. Never commit either value. |
+| `NAVIBOAT_AGENT_PROVIDER_URL`, `NAVIBOAT_AGENT_PROVIDER_MODEL` | Upstream Otari base URL and pinned model. Defaults are `https://eu.api.otari.ai/api/v1` and `alibaba/qwen3.8-flash`. The proxy appends `/chat/completions`, sets `max_tokens` to 768 and ignores the browser model and `Authorization` header. |
+| `NAVIBOAT_CORS_ORIGINS` | Comma-separated browser origins for catalogue reads and the assistant proxy. The default includes `http://localhost:5173`, `http://127.0.0.1:5173` and `https://naviboat.onrender.com`. Public health and agent artifacts allow credential-free cross-origin reads. |
+| `FORWARDED_ALLOW_IPS` | Comma-separated proxy addresses, or `*`, whose appended `X-Forwarded-For` hop is the visitor address. Unset, the direct peer is used. |
+| `VITE_NAVIBOAT_API_ORIGIN` | Frontend build origin for `/api`. Unset, a production build uses `https://naviboat-api.onrender.com`. Unset during `npm run dev`, calls stay relative. |
 
 Run `scripts/verify_partners.sh` when the named partner APIs are deployed. It uses TLS-verified GET and OPTIONS requests and checks the manifest, wildcard CORS, published graph and front agent. It reports the local DNS result for each host.
 

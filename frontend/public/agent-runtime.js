@@ -3,7 +3,9 @@ import { registerRemoteActions, reviewActions } from "./runtime/action-transport
 import { runAgent } from "./runtime/runner.js";
 import { ProviderError } from "./runtime/provider-error.js";
 import { reviewDemo } from "./site-actions.js";
+import { visibleRouterError } from "./router-error.js";
 
+const PUBLISHER = "https://naviboat-api.onrender.com/api/agent/llm";
 const BYOK = "https://api.otari.ai/api/v1";
 const siteBase = new URL(".", import.meta.url).origin;
 let demoOutcomeUnknown = false;
@@ -79,10 +81,13 @@ async function chat(llm, trace, request, signal) {
       }),
     });
     if (!response.ok) {
-      const code = llm.publisherFunded
-        ? (await response.json().catch(() => null))?.error?.code : null;
-      if (code === "quota_exceeded" || code === "upstream_unavailable") throw new Error(code);
-      throw new Error(`AI router returned HTTP ${response.status}.`);
+      const body = await response.text().catch(() => "");
+      throw new Error(visibleRouterError(
+        llm.publisherFunded,
+        response.headers.get("content-type") || "",
+        body,
+        response.status,
+      ));
     }
     if (!response.body) throw new Error("The AI router returned no response body.");
     const result = await llm._readSse(response, request.onContentDelta, span, signal);
@@ -102,7 +107,8 @@ class NaviBoatEngine extends Engine {
   async loadTop() {
     const result = await super.loadTop();
     const router = result.manifest.llm_router;
-    if (router.base_url !== "/api/agent/llm" || router.byok_router !== BYOK ||
+    if (router.base_url !== PUBLISHER || router.byok_router !== BYOK ||
+        router.base_url === router.byok_router ||
         router.publisher_funded !== true || router.mock === true) {
       throw new Error("NaviBoat’s assistant router configuration is invalid.");
     }

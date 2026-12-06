@@ -4,6 +4,7 @@ import Pbf from "pbf";
 import { useEffect } from "react";
 import { useMap } from "react-leaflet";
 import type { VectorLayer } from "../api";
+import { naviboatApiUrl } from "../apiOrigin";
 
 const styles = {
   mpas: { fill: "rgba(92, 206, 143, 0.32)", stroke: "#70df9f", zIndex: 320 },
@@ -32,7 +33,7 @@ class PolygonTiles extends L.GridLayer {
     const controller = new AbortController();
     this.requests.set(canvas, controller);
     const draw = async () => {
-      const url = `/api/geo/tiles/${this.layerName}/${coords.z}/${coords.x}/${coords.y}.mvt`;
+      const url = naviboatApiUrl(`/api/geo/tiles/${this.layerName}/${coords.z}/${coords.x}/${coords.y}.mvt`);
       const response = await fetch(url, { signal: controller.signal });
       if (!response.ok) throw new Error(`Could not load ${this.layerName.toUpperCase()} tiles.`);
       const tile = new VectorTile(new Pbf(await response.arrayBuffer()));

@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = "sqlite:///./naviboat.db"
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://naviboat.onrender.com"
     demo_seed_enabled: bool | None = None
     psp_fee_percent: float = 0.029
     psp_fee_fixed_eur: float = 0.25
@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     agent_ingress_ip_minute_requests: PositiveInt = 30
     agent_ingress_minute_requests: PositiveInt = 300
     agent_provider_key: SecretStr | None = None
-    agent_provider_url: str = "https://api.otari.ai/api/v1/chat/completions"
+    agent_provider_url: str = "https://eu.api.otari.ai/api/v1"
     agent_provider_model: str = "alibaba/qwen3.8-flash"
     agent_ip_minute_requests: PositiveInt = 20
     agent_ip_day_requests: PositiveInt = 150

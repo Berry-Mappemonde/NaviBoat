@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import time
 from hashlib import sha256
@@ -17,8 +18,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from app.api.deps import DbSession
+from app.client_ip import client_address
 from app.config import settings
 from app.models.agent import AgentQuota
+from app.publisher_quota import quota_response
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 MAX_BODY_BYTES = 64 * 1024
@@ -324,6 +327,25 @@ def tool_call(name: str, arguments: dict[str, str | int]) -> dict[str, Any]:
     }
 
 
+def publisher_key() -> str:
+    """Server secret only. ``OTARI_API_KEY`` wins; the existing provider key is the alias."""
+    otari = os.environ.get("OTARI_API_KEY", "").strip()
+    if otari:
+        return otari
+    secret = settings.agent_provider_key
+    if secret is None:
+        return ""
+    return secret.get_secret_value().strip()
+
+
+def provider_chat_url() -> str:
+    base = settings.agent_provider_url.strip().rstrip("/")
+    suffix = "/chat/completions"
+    if base.endswith(suffix):
+        return base
+    return f"{base}{suffix}"
+
+
 async def provider_completion(payload: dict[str, Any], key: str) -> dict[str, Any]:
     chunks = bytearray()
     async with (
@@ -331,7 +353,7 @@ async def provider_completion(payload: dict[str, Any], key: str) -> dict[str, An
         httpx.AsyncClient(follow_redirects=False) as client,
         client.stream(
             "POST",
-            settings.agent_provider_url,
+            provider_chat_url(),
             headers={"Authorization": f"Bearer {key}"},
             json=payload,
         ) as upstream,
@@ -404,19 +426,12 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
     except (UnicodeError, ValueError, RecursionError):
         return error(400, "invalid_request", "Supply a valid assistant completion request.")
     tokens = len(serialized) + 1024 + MAX_OUTPUT_TOKENS
-    address = request.client.host if request.client else "unknown"
+    address = client_address(request.scope)
     quota = await run_in_threadpool(reserve_quota, db, address, tokens, int(time.time()))
     if quota is not None:
-        scope, retry = quota
-        return error(
-            429,
-            "quota_exceeded",
-            "NaviBoat has reached its assistant usage limit.",
-            scope=scope,
-            retry_after_seconds=retry,
-        )
+        return quota_response(quota[1])
 
-    key = settings.agent_provider_key.get_secret_value() if settings.agent_provider_key else ""
+    key = publisher_key()
     if key:
         try:
             choice = await provider_completion(payload, key)

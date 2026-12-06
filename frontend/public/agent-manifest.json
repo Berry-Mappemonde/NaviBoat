@@ -19,7 +19,7 @@
     }
   ],
   "llm_router": {
-    "base_url": "/api/agent/llm",
+    "base_url": "https://naviboat-api.onrender.com/api/agent/llm",
     "model": "alibaba/qwen3.8-flash",
     "publisher_funded": true,
     "mock": false,
