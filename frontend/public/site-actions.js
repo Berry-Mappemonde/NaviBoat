@@ -18,9 +18,22 @@ const offerSummary = offer => fields(offer, [
 
 class ApiRefusal extends Error {}
 
+// Empty in source. The production build replaces this marker with the public API origin.
+const BAKED_API_ORIGIN = "";
+
+function apiOrigin() {
+  const override = globalThis.NAVIBOAT_API_ORIGIN;
+  const value = typeof override === "string" && override.trim() ? override.trim() : BAKED_API_ORIGIN;
+  return value.replace(/\/$/, "");
+}
+
+function apiUrl(path) {
+  return `${apiOrigin()}${path}`;
+}
+
 async function api(path, { signal, body, requestId } = {}) {
   const write = body !== undefined;
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     signal, credentials: "omit", redirect: "error", cache: "no-store",
     ...(write ? {
       method: "POST",
@@ -38,7 +51,7 @@ async function api(path, { signal, body, requestId } = {}) {
 }
 
 function offerPath(offerId) {
-  // Reject path separators and dot segments before constructing a same-origin API URL.
+  // Reject path separators and dot segments before constructing the API URL.
   if (!/^[a-zA-Z0-9_:-]+$/.test(offerId)) throw new ApiRefusal("Use an ID returned by NaviBoat.");
   return `/api/offers/${encodeURIComponent(offerId)}`;
 }

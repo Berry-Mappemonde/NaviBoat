@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 
@@ -5,7 +6,10 @@ const load = createRequire(import.meta.url);
 const { readActions, demoAction } = load("../public/site-actions.js");
 const { registerActions: registerBridge } = load("../public/bridge/bridge-actions.js");
 const { selectTopRouter, selectPeerRouter } = load("../public/runtime/engine.js");
+const { visibleRouterError } = load("../public/router-error.js");
+const { PRODUCTION_API_ORIGIN, bakeSiteActions, SITE_ACTIONS_ORIGIN_MARKER } = load("../api-origin.mjs");
 const manifest = load("../public/agent-manifest.json");
+const policy = load("../http-policy.json");
 const links = load("../public/links.json");
 
 const booking = { offer_id: "demo-offer", legal_mode: "co_navigation", seats_requested: 2,
@@ -26,7 +30,10 @@ describe("NaviBoat agent publication", () => {
 
   it("uses publisher inference until an Otari key is supplied, including for peers", () => {
     const publisher = selectTopRouter(manifest, "", "");
-    expect(publisher).toMatchObject({ baseUrl: "/api/agent/llm", publisherFunded: true });
+    expect(publisher).toMatchObject({
+      baseUrl: "https://naviboat-api.onrender.com/api/agent/llm", publisherFunded: true,
+    });
+    expect(manifest.llm_router.base_url).not.toBe(manifest.llm_router.byok_router);
     const byok = selectTopRouter(manifest, "", "visitor-key");
     expect(byok).toMatchObject({ baseUrl: "https://api.otari.ai/api/v1", publisherFunded: false });
     expect(selectPeerRouter(publisher)).toMatchObject({ baseUrl: publisher.baseUrl });
@@ -84,5 +91,36 @@ describe("NaviBoat agent publication", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("prefixes site actions with the public API origin and shows a plain-text allowance", async () => {
+    expect(manifest.llm_router.byok_router).toBe("https://api.otari.ai/api/v1");
+    expect(manifest.llm_router.base_url).toBe(`${PRODUCTION_API_ORIGIN}/api/agent/llm`);
+    expect(policy.page).toContain(PRODUCTION_API_ORIGIN);
+    expect(policy.page).toContain("https://api.otari.ai");
+    expect(policy.page).toContain("https://eu.api.otari.ai");
+    expect(policy.bridge).toContain(PRODUCTION_API_ORIGIN);
+    expect(policy.worker).toContain("connect-src 'none'");
+    const source = readFileSync(load.resolve("../public/site-actions.js"), "utf8");
+    expect(source).toContain(SITE_ACTIONS_ORIGIN_MARKER);
+    const baked = bakeSiteActions(source, PRODUCTION_API_ORIGIN);
+    expect(baked).toContain(`const BAKED_API_ORIGIN = ${JSON.stringify(PRODUCTION_API_ORIGIN)};`);
+    expect(baked).not.toContain(SITE_ACTIONS_ORIGIN_MARKER);
+    globalThis.NAVIBOAT_API_ORIGIN = "https://api.example.test/";
+    const fetch = vi.fn().mockResolvedValue(Response.json([]));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const search = readActions.find(action => action.name === "search_offers");
+      await search.execute({}, {});
+      expect(fetch.mock.calls[0][0]).toBe("https://api.example.test/api/offers?");
+    } finally {
+      delete globalThis.NAVIBOAT_API_ORIGIN;
+      vi.unstubAllGlobals();
+    }
+    const allowance = "Today's free allowance is used up. Add your own Otari key.";
+    expect(visibleRouterError(true, "text/plain; charset=utf-8", allowance, 429)).toBe(allowance);
+    expect(visibleRouterError(true, "application/json", JSON.stringify({
+      error: { code: "quota_exceeded" },
+    }), 429)).toBe("quota_exceeded");
   });
 });

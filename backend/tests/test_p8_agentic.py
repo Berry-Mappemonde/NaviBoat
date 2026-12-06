@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 MESSAGES = {"model": "browser-model", "messages": [{"role": "user", "content": "Search offers"}]}
 
 
-def test_publisher_fallback_and_refuses_visitor_authorization(client):
+def test_publisher_fallback_and_refuses_visitor_authorization(client, monkeypatch):
+    monkeypatch.delenv("OTARI_API_KEY", raising=False)
+    monkeypatch.setattr(settings, "agent_provider_key", None)
     offline = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
     assert offline.status_code == 200
     assert offline.headers["x-nsdeploy-llm-route"] == "mock"
@@ -53,10 +55,9 @@ def test_publisher_rejects_requests_outside_quota(
         assert client.post("/api/agent/llm", json=MESSAGES).status_code == 200
     response = client.post("/api/agent/llm", json=MESSAGES)
     assert response.status_code == 429
-    failure = response.json()["error"]
-    assert failure["code"] == "quota_exceeded"
-    assert failure["scope"] == scope
-    assert int(response.headers["Retry-After"]) == failure["retry_after_seconds"] > 0
+    assert response.headers["content-type"].startswith("text/plain")
+    assert "add your own Otari key" in response.text
+    assert int(response.headers["Retry-After"]) > 0
 
 
 def test_quota_atomic_across_workers(db_session, monkeypatch):
@@ -77,6 +78,7 @@ def test_quota_atomic_across_workers(db_session, monkeypatch):
 
 
 def test_provider_key_scoped_and_upstream_error_sanitized(client, monkeypatch):
+    monkeypatch.delenv("OTARI_API_KEY", raising=False)
     key = "server-key-synthetic"
     monkeypatch.setattr(settings, "agent_provider_key", SecretStr(key))
     signature = httpx.AsyncClient
