@@ -4,6 +4,7 @@ import {
   readCharterContract, recordWeatherClause, signCharterContract,
   type BookingTrust, type CharterContract, type Checklist, type CheckPhase, type CheckPhoto, type WeatherType,
 } from "../api";
+import { useI18n } from "../i18n/core";
 import { messageFor, useWorkspaceData } from "../workspace";
 import { Dialog } from "./Dialog";
 import type { MessagingTarget } from "./MessagingDrawer";
@@ -181,6 +182,7 @@ function ContractCard({ contract, token, id, canSign, canRecordWeather, onChange
   onChange?: () => void;
   onWeather?: () => void;
 }) {
+  const { t, dateTime } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
@@ -216,20 +218,20 @@ function ContractCard({ contract, token, id, canSign, canRecordWeather, onChange
   }
 
   return (
-    <section className="p7-card" aria-label="Mode B contract and weather clause">
-      <h4>Mode B contract and weather clause</h4>
+    <section className="p7-card" aria-label={t("contract.region")}>
+      <h4>{t("contract.region")}</h4>
       <dl className="facts">
-        <dt>Contract SHA-256</dt><dd><code className="p7-wrap">{hash}</code></dd>
-        <dt>Guest signature</dt><dd>{guest ? `Signed · ${localTime(guest)}` : "Awaiting guest"}</dd>
-        <dt>Host signature</dt><dd>{host ? `Signed · ${localTime(host)}` : "Awaiting host"}</dd>
-        <dt>Weather clause</dt><dd>{contract.weather_trigger_type
-          ? `Triggered · ${weatherLabels[contract.weather_trigger_type]}` : "Not triggered"}</dd>
+        <dt>{t("contract.hash")}</dt><dd><code className="p7-wrap">{hash}</code></dd>
+        <dt>{t("contract.guestSignature")}</dt><dd>{guest ? t("contract.signed", { date: dateTime(guest) }) : t("contract.awaitingGuest")}</dd>
+        <dt>{t("contract.hostSignature")}</dt><dd>{host ? t("contract.signed", { date: dateTime(host) }) : t("contract.awaitingHost")}</dd>
+        <dt>{t("contract.weather")}</dt><dd>{contract.weather_trigger_type
+          ? t("contract.weatherTriggered", { type: t(`weather.${contract.weather_trigger_type}`) }) : t("contract.weatherNone")}</dd>
         {contract.weather_notice_reference && <>
-          <dt>Notice reference</dt><dd className="p7-wrap">{contract.weather_notice_reference}</dd>
+          <dt>{t("contract.noticeReference")}</dt><dd className="p7-wrap">{contract.weather_notice_reference}</dd>
         </>}
       </dl>
       <details>
-        <summary>Read contract terms</summary>
+        <summary>{t("contract.readTerms")}</summary>
         <p className="p7-wrap">{contract.terms_text}</p>
         {canSign && token && <form className="work-form" onSubmit={event => {
           event.preventDefault();
@@ -302,12 +304,13 @@ export function GuestContractPreview({ bookingToken, bookingId }: {
   const load = useCallback((signal: AbortSignal) => readCharterContract(bookingId, bookingToken, signal),
     [bookingId, bookingToken]);
   const contract = useWorkspaceData(load);
+  const { t } = useI18n();
 
   return <>
-    {contract.loading && <p role="status">Loading charter agreement…</p>}
+    {contract.loading && <p role="status">{t("contract.loading")}</p>}
     {contract.error && <>
       <p role="alert" className="error">{contract.error}</p>
-      <button type="button" className="secondary" onClick={contract.reload}>Retry charter agreement</button>
+      <button type="button" className="secondary" onClick={contract.reload}>{t("contract.retry")}</button>
     </>}
     {contract.data && <ContractCard contract={contract.data} id={bookingId} />}
   </>;

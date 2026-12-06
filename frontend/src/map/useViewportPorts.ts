@@ -24,7 +24,7 @@ export function viewportBbox(bounds: LatLngBounds) {
 export function useViewportPorts() {
   const map = useMap();
   const [features, setFeatures] = useState<ViewportFeatures>({ clusters: [], ports: [] });
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const [center, setCenter] = useState(() => map.getCenter().lng);
 
@@ -57,11 +57,11 @@ export function useViewportPorts() {
           } while (after);
           completedKey = key;
           setFeatures(result);
-          setError("");
+          setError(null);
         };
         void load().catch((failure: unknown) => {
           if (!request.signal.aborted) {
-            setError(failure instanceof Error ? failure.message : "Could not load map ports.");
+            setError(failure ?? new Error());
           }
         });
       }, 250);

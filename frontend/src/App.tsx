@@ -1,6 +1,7 @@
 import { AgenticAssistant } from "./components/AgenticAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ApiError,
   fetchBerryShowcase,
   fetchCatalogStats,
   fetchOffer,
@@ -18,6 +19,11 @@ import {
 } from "./api";
 import { AccountWorkspace } from "./components/AccountWorkspace";
 import { BerryShowcase } from "./components/BerryShowcase";
+import { GuestBookingsDrawer } from "./components/GuestBookingsPanel";
+import { LanguageSwitch } from "./components/LanguageSwitch";
+import { useGuestBookings } from "./guestBookings";
+import { TimeoutError, useI18n, type MessageKey } from "./i18n/core";
+import { I18nProvider } from "./i18n/I18nProvider";
 import { MessagingDrawer, type MessagingTarget } from "./components/MessagingDrawer";
 import { VoyageTracker } from "./components/VoyageTracker";
 import { OfferCard } from "./components/OfferCard";
@@ -39,11 +45,16 @@ import {
 } from "./search";
 
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
-type ReadResult<T> = { data: T; error?: never } | { data?: never; error: string };
+type ReadResult<T> = { data: T; error?: never } | { data?: never; error: unknown };
+
+// Render free tier cold start: say so after 4 s, give up (with Retry) after 90 s.
+const wakingAfterMs = 4_000;
+const timeoutAfterMs = 90_000;
 
 function useRead<T>(load: Loader<T> | null, refreshEveryMs?: number) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ load: Loader<T>; attempt: number; value: ReadResult<T> }>();
+  const [slowRead, setSlowRead] = useState<{ load: Loader<T>; attempt: number }>();
 
   useEffect(() => {
     if (!load) return;
@@ -51,11 +62,23 @@ function useRead<T>(load: Loader<T> | null, refreshEveryMs?: number) {
     const publish = (value: ReadResult<T>) => {
       if (!controller.signal.aborted) setResult({ load, attempt, value });
     };
+    const waking = window.setTimeout(() => setSlowRead({ load, attempt }), wakingAfterMs);
+    const timeout = window.setTimeout(() => {
+      publish({ error: new TimeoutError() });
+      controller.abort();
+    }, timeoutAfterMs);
     void load(controller.signal).then(
       data => publish({ data }),
-      error => publish({ error: error instanceof Error ? error.message : "The request failed." }),
-    );
-    return () => controller.abort();
+      error => publish({ error: error ?? new Error() }),
+    ).finally(() => {
+      window.clearTimeout(waking);
+      window.clearTimeout(timeout);
+    });
+    return () => {
+      window.clearTimeout(waking);
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
   }, [load, attempt]);
 
   useEffect(() => {
@@ -67,35 +90,48 @@ function useRead<T>(load: Loader<T> | null, refreshEveryMs?: number) {
   const current = result?.load === load && result.attempt === attempt;
   const value = current || (refreshEveryMs && result?.load === load && result?.value.data)
     ? result?.value : undefined;
+  const loading = load !== null && !value;
   return {
     data: value?.data,
     error: value?.error,
-    loading: load !== null && !value,
+    loading,
+    slow: loading && slowRead?.load === load && slowRead.attempt === attempt,
     retry: () => setAttempt(count => count + 1),
   };
 }
 
 interface ReadStatusProps {
-  resource: string;
+  resource: MessageKey;
   loading: boolean;
-  error?: string;
+  error?: unknown;
   retry: () => void;
+  retryLabel?: MessageKey;
 }
 
-function ReadStatus({ resource, loading, error, retry }: ReadStatusProps) {
-  if (error) return (
+function ReadStatus({ resource, loading, error, retry, retryLabel }: ReadStatusProps) {
+  const { t, error: describe } = useI18n();
+  if (error !== undefined) return (
     <div className="resource-error">
-      <p className="error" role="alert">{error}</p>
-      <button className="secondary" type="button" onClick={retry}>Retry {resource}</button>
+      <p className="error" role="alert">{describe(error)}</p>
+      <button className="secondary" type="button" onClick={retry}>
+        {retryLabel ? t(retryLabel) : t("status.retry", { resource: t(resource) })}
+      </button>
     </div>
   );
-  return loading ? <p className="meta" role="status">Loading {resource}…</p> : null;
+  return loading ? <p className="meta" role="status">{t("status.loading", { resource: t(resource) })}</p> : null;
 }
 
 const emptyOffers: Offer[] = [];
 const emptyLegs: VoyageLeg[] = [];
 
 export default function App() {
+  return <I18nProvider><Marketplace /></I18nProvider>;
+}
+
+function Marketplace() {
+  const { t, plural } = useI18n();
+  const guestBookings = useGuestBookings();
+  const [tabBookingsOpen, setTabBookingsOpen] = useState(false);
   const [location, setLocation] = useState(() => readLocation(window.location.search));
   const [draft, setDraft] = useState(location.filters);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -229,13 +265,21 @@ export default function App() {
     if (offerId && view === "explore") detailsRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [offerId, view]);
 
+  const resetFilters = () => {
+    setDraft(emptyFilters);
+    navigate({ filters: emptyFilters });
+  };
   const filtersWaiting = (Boolean(filters.area) && !ports.data) ||
     (hasScheduleFilter(filters) && !voyages.data);
+  const closeDetails = () => navigate({ offerId: null, legId: null });
+  const offerMissing = detail.error instanceof ApiError && detail.error.status === 404;
+  const waking = [offers, voyages, ports, stats, detail, price].some(read => read.slow);
   const offerDetails = offerId && (
-    <section className="offer-details" aria-label="Offer details" ref={detailsRef} aria-busy={detail.loading}>
+    <section className="offer-details" aria-label={t("details.region")} ref={detailsRef} aria-busy={detail.loading}
+      data-testid="offer-details">
       <div className="details-actions">
-        <button className="secondary" type="button"
-          onClick={() => navigate({ offerId: null, legId: null })}>Close details</button>
+        <button className="secondary" type="button" data-testid="close-details-button"
+          onClick={closeDetails}>{t("details.close")}</button>
       </div>
       {detail.data ? (
         <OfferDetails
@@ -245,11 +289,18 @@ export default function App() {
           leg={findOfferLeg(detail.data, legsById)}
           ports={portsById}
           compliance={compliance.data ? <StructuralCheck result={compliance.data} /> :
-            <ReadStatus resource="structural check" {...compliance} />}
+            <ReadStatus resource="resource.structuralCheck" {...compliance} />}
           price={price.data ? <PriceBreakdown price={price.data} offer={detail.data} onRetry={price.retry} /> :
-            <ReadStatus resource="price preview" {...price} />}
+            <ReadStatus resource="resource.pricePreview" retryLabel="price.retry" {...price} />}
         />
-      ) : <ReadStatus resource="offer details" {...detail} />}
+      ) : offerMissing ? (
+        <div className="resource-error" data-testid="offer-not-found">
+          <p className="error" role="alert">{t("error.offerNotFound")}</p>
+          <button className="secondary" type="button" data-testid="offer-not-found-back" onClick={closeDetails}>
+            {t("error.backToList")}
+          </button>
+        </div>
+      ) : <ReadStatus resource="resource.offerDetails" {...detail} />}
     </section>
   );
 
@@ -258,20 +309,28 @@ export default function App() {
       <header>
         <div>
           <h1>NaviBoat</h1>
-          <p>Worldwide maritime marketplace</p>
+          <p>{t("app.tagline")}</p>
         </div>
-        <nav aria-label="Main navigation" className="actions">
+        <nav aria-label={t("nav.label")} className="actions">
           <button className={!accountOpen && view === "explore" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "explore" ? "page" : undefined}
-            onClick={() => { setAccountOpen(false); navigate({ view: "explore", legId: null, offerId: null }); }}>Explore</button>
+            data-testid="nav-explore" onClick={() => { setAccountOpen(false); navigate({ view: "explore", legId: null, offerId: null }); }}>{t("nav.explore")}</button>
           <button className={!accountOpen && view === "berry" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "berry" ? "page" : undefined}
-            onClick={() => { setAccountOpen(false); navigate({ view: "berry", legId: null, offerId: null }); }}>Berry-Mappemonde</button>
+            data-testid="nav-berry" onClick={() => { setAccountOpen(false); navigate({ view: "berry", legId: null, offerId: null }); }}>{t("nav.berry")}</button>
           <button className={accountOpen ? "" : "secondary"} aria-current={accountOpen ? "page" : undefined}
-            type="button" onClick={openAccount}>Account</button>
-          <button className="secondary" type="button" aria-haspopup="dialog"
-            onClick={() => setMessages({})}>Messages</button>
+            type="button" data-testid="nav-account" onClick={openAccount}>{t("nav.account")}</button>
+          <button className="secondary" type="button" aria-haspopup="dialog" data-testid="nav-messages"
+            onClick={() => setMessages({})}>{t("nav.messages")}</button>
+          <button className="secondary" type="button" aria-haspopup="dialog" data-testid="nav-my-bookings"
+            onClick={() => setTabBookingsOpen(true)}>
+            {t("nav.myBookings")}{guestBookings.length > 0 &&
+              <span className="nav-count" data-testid="nav-my-bookings-count"> · {guestBookings.length}</span>}
+          </button>
           <AgenticAssistant />
         </nav>
+        <LanguageSwitch />
       </header>
+      {waking && <p className="waking-banner" role="status" data-testid="waking-banner">{t("status.waking")}</p>}
+      {tabBookingsOpen && <GuestBookingsDrawer onDismiss={() => setTabBookingsOpen(false)} />}
 
       {messages && <MessagingDrawer token={token} target={messages.target}
         onDismiss={() => setMessages(null)} onAccount={openAccount} />}
@@ -282,7 +341,7 @@ export default function App() {
           setAccountOpen(false);
           navigate({ view: "explore", offerId: offer.id, legId: null });
         }} /> : <main className="layout">
-        <aside className="sidebar" aria-label="Marketplace">
+        <aside className="sidebar" aria-label={t("marketplace.label")}>
           {view === "explore" && offerDetails}
           {view === "explore" ? (
             <OfferFilters filters={draft} onChange={setDraft}
@@ -291,34 +350,36 @@ export default function App() {
                 setDraft(applied);
                 navigate({ filters: applied });
               }}
-              onReset={() => {
-                setDraft(emptyFilters);
-                navigate({ filters: emptyFilters });
-              }} />
+              onReset={resetFilters} />
           ) : (
             berry.data ? (
               <BerryShowcase voyage={berry.data} ports={portsById} offers={offersById}
                 activeLegId={activeLegId} onSelectLeg={selectLeg}
-                detail={legDetail.data} detailStatus={<ReadStatus resource="leg details" {...legDetail} />}
+                detail={legDetail.data} detailStatus={<ReadStatus resource="resource.legDetails" {...legDetail} />}
                 offerDetails={offerDetails}
                 tracker={tracking.data ? <VoyageTracker
                   key={`${tracking.data.voyage_id}:${tracking.data.leg_index}`}
                   tracking={tracking.data} token={token} onAccount={openAccount} />
-                  : <ReadStatus resource="leg tracking" {...tracking} />} />
-            ) : <ReadStatus resource="showcase" {...berry} />
+                  : <ReadStatus resource="resource.legTracking" {...tracking} />} />
+            ) : <ReadStatus resource="resource.showcase" {...berry} />
           )}
 
           {view === "berry" && !activeLegId && offerDetails}
 
-          <ReadStatus resource="ports" {...ports} />
-          <ReadStatus resource="voyage legs" {...voyages} />
-          <ReadStatus resource="offers" {...offers} />
+          <ReadStatus resource="resource.ports" {...ports} />
+          <ReadStatus resource="resource.voyageLegs" {...voyages} />
+          <ReadStatus resource="resource.offers" {...offers} />
           {view === "explore" && offers.data && !filtersWaiting && (
-            <section aria-label="Explore offers">
-              <p className="meta" role="status">
-                {visibleOffers.length === 0 ? "No offers match these filters." :
-                  `${visibleOffers.length} ${visibleOffers.length === 1 ? "offer" : "offers"}`}
-              </p>
+            <section aria-label={t("explore.region")} data-testid="explore-offers">
+              {visibleOffers.length === 0 ? (
+                <div className="empty-state" data-testid="explore-empty">
+                  <p role="status"><strong>{t("explore.empty")}</strong></p>
+                  <p className="meta">{t("explore.emptyHint")}</p>
+                  <button type="button" className="secondary" data-testid="explore-empty-clear" onClick={resetFilters}>
+                    {t("filters.clear")}
+                  </button>
+                </div>
+              ) : <p className="meta" role="status" data-testid="explore-count">{plural("explore.count", visibleOffers.length)}</p>}
               {visibleOffers.map(offer => (
                 <OfferCard key={offer.id} offer={offer} ports={portsById}
                   selected={offer.id === offerId} onSelect={selectOffer} />
@@ -326,8 +387,8 @@ export default function App() {
             </section>
           )}
 
-          <section className="catalogue meta" aria-label="Map catalogue">
-            <ReadStatus resource="catalogue counts" {...stats} />
+          <section className="catalogue meta" aria-label={t("catalogue.region")}>
+            <ReadStatus resource="resource.catalogueCounts" {...stats} />
             {stats.data && <CatalogCounts stats={stats.data} />}
           </section>
         </aside>
@@ -337,7 +398,7 @@ export default function App() {
           trackPosition={tracking.data?.position ?? null}
           onSelectLeg={selectLeg} onSelectOffer={selectOffer} onSelectPort={selectPort}
           context={selectedPort && <PortContextCard selected={selectedPort} context={portContext.data}
-            stats={stats.data} status={<ReadStatus resource="port context" {...portContext} />}
+            stats={stats.data} status={<ReadStatus resource="resource.portContext" {...portContext} />}
             onClose={closePort} />} />
       </main>}
     </div>

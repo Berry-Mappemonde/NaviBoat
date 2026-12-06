@@ -6,6 +6,7 @@ import type { Offer, Port, VectorLayer, ViewportPort, VoyageLeg } from "./api";
 import { OfferClusters } from "./components/OfferClusters";
 import { useViewportPorts } from "./map/useViewportPorts";
 import { VectorTiles } from "./map/VectorTiles";
+import { useI18n } from "./i18n/core";
 import { legGeometry, portCoordinates, type Coordinates } from "./search";
 
 const worldCenter: Coordinates = [20, 0];
@@ -57,6 +58,7 @@ function MapViewport({ points }: { points: Coordinates[] | null }) {
 
 function ViewportMarkers({ onSelectPort }: { onSelectPort: (port: ViewportPort) => void }) {
   const map = useMap();
+  const { t, plural, error: describe } = useI18n();
   const { ports, clusters, center, error, retry } = useViewportPorts();
   const visibleLongitude = (longitude: number) => longitude + 360 * Math.round((center - longitude) / 360);
 
@@ -65,7 +67,7 @@ function ViewportMarkers({ onSelectPort }: { onSelectPort: (port: ViewportPort) 
       <Pane name="ports" style={{ zIndex: 590 }}>
         {clusters.map(({ latitude, longitude, count }, index) => {
           const position: Coordinates = [latitude, visibleLongitude(longitude)];
-          const label = `Zoom to ${count} ${count === 1 ? "port" : "ports"}`;
+          const label = plural("map.zoomPorts", count);
           return <Marker key={`${latitude},${longitude},${count},${index}`} position={position} title={label}
             icon={L.divIcon({ className: "nb-port-cluster", html: String(count), iconSize: [32, 32] })}
             eventHandlers={{
@@ -79,8 +81,8 @@ function ViewportMarkers({ onSelectPort }: { onSelectPort: (port: ViewportPort) 
             eventHandlers={{ click: () => onSelectPort(port) }} />
         ))}
       </Pane>
-      {error && <div className="map-port-error" role="alert">
-        <span>{error}</span> <button type="button" className="secondary" onClick={retry}>Retry map ports</button>
+      {error !== null && <div className="map-port-error" role="alert">
+        <span>{describe(error)}</span> <button type="button" className="secondary" onClick={retry}>{t("map.retryPorts")}</button>
       </div>}
     </>
   );
@@ -113,6 +115,7 @@ export function MapView({
   onSelectPort,
   context,
 }: MapViewProps) {
+  const { t } = useI18n();
   const [layers, setLayers] = useState({ mpas: false, eezs: true });
   const [layerErrors, setLayerErrors] = useState({ mpas: false, eezs: false });
   const layerError = useCallback((layer: VectorLayer) =>
@@ -143,8 +146,8 @@ export function MapView({
         <MapViewport points={focusPoints} />
         {trackPosition && trackLng !== null && trackLng !== undefined &&
           <Marker position={[trackPosition.lat, trackLng]} icon={trackIcon} interactive={false} keyboard={false}
-            alt="NAVIGUIDE simulated route position" title="NAVIGUIDE simulated route position">
-            <Tooltip>NAVIGUIDE simulated route position</Tooltip>
+            alt={t("map.track")} title={t("map.track")}>
+            <Tooltip>{t("map.track")}</Tooltip>
           </Marker>}
         {layers.eezs && <VectorTiles layer="eezs" onError={eezError} />}
         {layers.mpas && <VectorTiles layer="mpas" onError={mpaError} />}
@@ -163,15 +166,15 @@ export function MapView({
             }}
             eventHandlers={{ click: () => onSelectLeg(leg) }}
           >
-            <Tooltip>{leg.route ? "NAVIGUIDE route" : "Straight port-to-port estimate"}</Tooltip>
+            <Tooltip>{leg.route ? t("map.route") : t("map.straight")}</Tooltip>
           </Polyline>
         ))}
         <ViewportMarkers onSelectPort={onSelectPort} />
         <OfferClusters offers={offers} ports={ports} selectedOfferId={selectedOfferId} onSelectOffer={onSelectOffer} />
       </MapContainer>
       <fieldset className="map-layers">
-        <legend>Map layers</legend>
-        {legLines.some(({ leg }) => !leg.route) && <p>Dashed lines show straight port-to-port estimates.</p>}
+        <legend>{t("map.layers")}</legend>
+        {legLines.some(({ leg }) => !leg.route) && <p>{t("map.dashed")}</p>}
         {(["mpas", "eezs"] as const).map(layer => (
           <label key={layer} className={`map-layer-${layer}`}>
             <input type="checkbox" checked={layers[layer]} onChange={event => {
@@ -179,11 +182,11 @@ export function MapView({
               setLayers(previous => ({ ...previous, [layer]: checked }));
               setLayerErrors(previous => ({ ...previous, [layer]: false }));
             }} />
-            {layer === "mpas" ? "MPAs" : "EEZs"}
+            {layer === "mpas" ? t("map.mpas") : t("map.eezs")}
           </label>
         ))}
         {(layerErrors.mpas || layerErrors.eezs) && <p role="status">
-          Could not load {layerErrors.mpas && layerErrors.eezs ? "MPA and EEZ" : layerErrors.mpas ? "MPA" : "EEZ"} tiles.
+          {t(layerErrors.mpas && layerErrors.eezs ? "map.tilesError.both" : layerErrors.mpas ? "map.tilesError.mpas" : "map.tilesError.eezs")}
         </p>}
       </fieldset>
       {context}

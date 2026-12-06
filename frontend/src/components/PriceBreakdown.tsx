@@ -1,5 +1,6 @@
 import type { Offer, PriceBreakdown as Price } from "../api";
-import { baseLabel, formatCents, validPreview } from "../format";
+import { validPreview } from "../format";
+import { useI18n } from "../i18n/core";
 
 interface Props {
   price: Price;
@@ -8,24 +9,25 @@ interface Props {
 }
 
 export function PriceBreakdown({ price, offer, onRetry }: Props) {
+  const { t, money } = useI18n();
   const { base_amount_cents: base, psp_fee_cents: psp, naviboat_fee_cents: navi,
     total_amount_cents: total, currency } = price;
   if (!validPreview(price, offer)) {
     return (
       <div className="breakdown">
-        <p role="alert" className="error">The price preview is inconsistent with this offer or the launch tariff.</p>
-        {onRetry && <button className="secondary" type="button" onClick={onRetry}>Retry price preview</button>}
+        <p role="alert" className="error">{t("price.inconsistent")}</p>
+        {onRetry && <button className="secondary" type="button" onClick={onRetry}>{t("price.retry")}</button>}
       </div>
     );
   }
   return (
-    <section className="breakdown" aria-label="Price breakdown">
-      <h3>Price breakdown · {currency}</h3>
+    <section className="breakdown" aria-label={t("price.region")} data-testid="price-breakdown">
+      <h3>{t("price.heading", { currency })}</h3>
       <dl className="facts">
-        <dt>{baseLabel(offer.legal_mode)}</dt><dd>{formatCents(base, currency)}</dd>
-        <dt>PSP fee (demo estimate)</dt><dd>{formatCents(psp, currency)}</dd>
-        <dt>NaviBoat fee</dt><dd>{formatCents(navi, currency)}</dd>
-        <dt><strong>Total</strong></dt><dd><strong>{formatCents(total, currency)}</strong></dd>
+        <dt>{t(`base.${offer.legal_mode}`)}</dt><dd>{money(base, currency)}</dd>
+        <dt>{t("price.psp")}</dt><dd>{money(psp, currency)}</dd>
+        <dt>{t("price.naviboat")}</dt><dd>{money(navi, currency)}</dd>
+        <dt><strong>{t("price.total")}</strong></dt><dd data-testid="price-total"><strong>{money(total, currency)}</strong></dd>
       </dl>
     </section>
   );
