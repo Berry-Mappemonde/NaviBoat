@@ -9,6 +9,7 @@ from app.models.compliance import (
     SkipperCredential,
     Vessel,
 )
+from app.models.expedition_gear import ExpeditionGearPledge
 from app.models.finance import (
     CostShareItem,
     IdempotencyKey,
@@ -46,6 +47,7 @@ __all__ = [
     "Receipt",
     "Eez",
     "EscrowAuthorization",
+    "ExpeditionGearPledge",
     "GeoIngestRun",
     "Mpa",
     "Offer",

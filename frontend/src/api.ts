@@ -798,3 +798,62 @@ export const fetchVoyageTracking = (voyageId: string, legIndex?: number, signal?
 export const recordDemoEmergency = (token: string, voyageId: string, legIndex: number) =>
   request<{ id: number; demo_mode: true }>(
     `/voyages/${encodeURIComponent(voyageId)}/emergency`, token, "POST", { leg_index: legIndex });
+
+export interface ExpeditionGearItem {
+  id: string | null;
+  query: string;
+  title: string | null;
+  merchant: string | null;
+  merchant_domain: string | null;
+  price_amount_minor: number | null;
+  price_currency: string | null;
+  price_source: "channel3" | null;
+  affiliate: { label: string; url: string | null; attribution: "active" | "inactive" };
+  donation: {
+    target_amount_minor: number | null;
+    funded_amount_minor: number;
+    funded_pct: number | null;
+    fully_funded: boolean;
+    donation_count: number;
+    buy_url: string | null;
+    buy_hidden: boolean;
+  };
+}
+
+export interface ExpeditionGearList {
+  title: string;
+  degraded: boolean;
+  degraded_code: "channel3_key_missing" | "channel3_no_price" | null;
+  channel3_configured: boolean;
+  affiliate_label: string;
+  association_spends_via_channel3: false;
+  paypal_sandbox: boolean;
+  items: ExpeditionGearItem[];
+}
+
+export interface GearDonationStart {
+  sandbox: true;
+  order_id: string;
+  approve_url: string;
+  amount: string;
+  currency: string;
+  project_id: string;
+}
+
+export function fetchExpeditionGear(signal?: AbortSignal) {
+  return read<ExpeditionGearList>("/expedition/gear", "expedition equipment", signal);
+}
+
+export function createGearDonation(projectId: string, amount: string) {
+  return request<GearDonationStart>(
+    `/expedition/gear/${encodeURIComponent(projectId)}/donations`,
+    undefined, "POST", { amount },
+  );
+}
+
+export function captureGearDonation(orderId: string) {
+  return request<ExpeditionGearList>(
+    `/expedition/gear/donations/${encodeURIComponent(orderId)}/capture`,
+    undefined, "POST",
+  );
+}
