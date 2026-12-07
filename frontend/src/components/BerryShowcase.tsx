@@ -41,7 +41,7 @@ function LegDetail({ leg, ports }: { leg: VoyageLegDetail; ports: ReadonlyMap<st
   const observation = alerts?.eez_observation;
   return (
     <section className="voyage-leg-detail" aria-label={t("Leg detail")}>
-      <h3>Leg {leg.leg_index + 1} · {portName(ports, leg.origin_port_id)} → {portName(ports, leg.dest_port_id)}</h3>
+      <h3>{t("Leg {number}", { number: leg.leg_index + 1 })} · {portName(ports, leg.origin_port_id)} → {portName(ports, leg.dest_port_id)}</h3>
       <p className="meta">
         {date(leg.departure_at)} → {date(leg.arrival_eta)}
         {" · "}{t("{done} / {total} berths left", { done: count(leg.berths_left), total: count(leg.berths_total) })}
@@ -106,7 +106,7 @@ export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg,
             <div key={leg.id}>
               <button type="button" className={`leg-item${selected ? " active" : ""}`}
                 aria-pressed={selected} onClick={() => onSelectLeg(leg)}>
-                <strong>Leg {leg.leg_index + 1} · {portName(ports, leg.origin_port_id)} → {portName(ports, leg.dest_port_id)}</strong>
+                <strong>{t("Leg {number}", { number: leg.leg_index + 1 })} · {portName(ports, leg.origin_port_id)} → {portName(ports, leg.dest_port_id)}</strong>
                 <span>{leg.distance_nm == null ? t("Distance unknown") : t("{value} nm", { value: count(leg.distance_nm) })}</span>
                 <span className="meta">{date(leg.departure_at)} → {date(leg.arrival_eta)}</span>
                 <span className="meta">{t("{done} / {total} berths left", { done: count(leg.berths_left), total: count(leg.berths_total) })}</span>

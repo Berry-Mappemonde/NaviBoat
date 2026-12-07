@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AccountApi, ReviewDocument } from "../api";
+import { Dialog } from "../components/Dialog";
 import { PublishWizard } from "../components/PublishWizard";
 import { ReviewQueue } from "../components/ReviewQueue";
 import { createI18n, dictionaries, I18nContext, type Locale } from "./core";
@@ -105,5 +106,16 @@ describe("publish wizard in French", () => {
     if (mode) expect(mode.value).toBe("co_navigation");
     expect(container.textContent).not.toMatch(modeAForbidden);
     expect(container.textContent).not.toMatch(/\bSave draft\b|\bPublish offer\b/);
+  });
+});
+
+describe("nested dialogs", () => {
+  it("close only the inner dialog on Escape", () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    render(inLocale("en", <Dialog title="Trust" onDismiss={outer}><Dialog title="Confirm: Record check-in" onDismiss={inner}><p>body</p></Dialog></Dialog>));
+    fireEvent(screen.getByRole("dialog", { name: "Confirm: Record check-in" }), new Event("cancel", { bubbles: false, cancelable: true }));
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
   });
 });

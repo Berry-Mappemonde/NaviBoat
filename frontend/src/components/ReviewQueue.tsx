@@ -54,6 +54,7 @@ function ReviewCard({ doc, api, onReview }: {
       setError(t("Enter a review reason."));
       return;
     }
+    setError("");
     ask({ action: decision === "approved" ? "Approve evidence" : "Reject evidence", target: kind, simulation: false,
       details: [["Review reason", () => reason]], onConfirm: () => void run(async () => {
         await api.review(doc.id, decision, reason);
@@ -84,7 +85,7 @@ function ReviewCard({ doc, api, onReview }: {
 }
 
 export function ReviewQueue({ api }: { api: AccountApi }) {
-  const { t } = useI18n();
+  const { t, dateTime } = useI18n();
   const load = useCallback(async (signal: AbortSignal) => {
     const [queue, audit] = await Promise.all([api.queue(signal), api.audit(signal)]);
     return { queue, audit };
@@ -116,7 +117,7 @@ export function ReviewQueue({ api }: { api: AccountApi }) {
             <strong>{row.status === "approved" ? t("Approved") : t("Rejected")}</strong>
             <p>{row.reason}</p>
             <p className="meta">{t("Evidence {document} · Reviewer {actor}", { document: row.document_id, actor: row.actor_id ?? "—" })}</p>
-            <time className="meta" dateTime={row.created_at}>{new Date(row.created_at).toLocaleString()}</time>
+            <time className="meta" dateTime={row.created_at}>{dateTime(row.created_at)}</time>
           </div>
         </li>)}
       </ol>

@@ -9,7 +9,7 @@ Validated on 7 December 2026 on branch `feat/marketplace-emergent`, which starts
 | Protected files | `git diff --stat 79a1d90 -- frontend/public frontend/http-policy.json frontend/src/apiOrigin.ts frontend/api-origin.mjs frontend/package.json frontend/package-lock.json backend/app` is empty. |
 | `ruff check .`, `ruff format --check .`, `mypy app` | Passed (112 files formatted, 79 source files type-checked). |
 | `python -m pytest tests --cov=app` | **142 passed, 15 skipped** (PostgreSQL-only tests skipped on SQLite), 83% coverage. |
-| Frontend CI on Node 20.20.2, clean worktree of HEAD | `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run test -- --run` (**50 tests in 8 files**, including `src/agent.test.mjs` with 6), `npm run build`: all passed. |
+| Frontend CI on Node 20.20.2, clean worktree of HEAD | `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run test -- --run` (**51 tests in 8 files**, including `src/agent.test.mjs` with 6), `npm run build`: all passed. |
 | Chromium/Playwright p2–p8 | **49 passed, 0 failed**: p2 17, p3 2, p4 2, p5 3, p6 9, p7 3, p8 13. Each spec ran on a fresh, seeded, disposable database. `p9-live` was not run. |
 | Live API guard | 0 requests reached `https://naviboat-api.onrender.com` in any spec. In p8, the 12 requests made by the vendored agent artifacts to their hard-coded publisher URL were answered by the local API copy inside the test. |
 | OAWC tooling (upstream `c670081c4b15610d68901e3ff648e5ae03ad7e6f`) | `build_network.mjs … --check`: all generated files up to date. `diff -qr $SKILL_DIR/runtime frontend/public/runtime`: identical. `check_partner.mjs http://127.0.0.1:4179/naviboat`: OK. Informational: the preview origin also reported OK. |

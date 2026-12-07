@@ -28,6 +28,7 @@ export const frPhrases = {
   // Assistant
   "Agentic Assistant": "Assistant agentique",
   "AI model settings": "Réglages du modèle d’IA",
+  "NaviBoat-funded inference": "Inférence financée par NaviBoat",
   "Close assistant": "Fermer l’assistant",
   "Assistant messages": "Messages de l’assistant",
   "Ask about offers, voyage legs, compliance or a simulated reservation.": "Posez une question sur les offres, les étapes de voyage, la conformité ou une réservation simulée.",
@@ -103,6 +104,8 @@ export const frPhrases = {
   "Arrived in simulation": "Arrivée (simulation)",
   "Live leg tracker": "Suivi de l’étape en direct",
   "Live leg tracker · {name}": "Suivi de l’étape en direct · {name}",
+  "Leg {number}": "Étape {number}",
+  "Estimated route progress · {percent}%": "Progression estimée de la route · {percent} %",
   "Demo mode — no real maritime distress alert transmitted": "Mode démo — aucune alerte de détresse maritime réelle n’est transmise",
   "Latitude / longitude": "Latitude / longitude",
   "Last simulated update": "Dernière mise à jour simulée",
@@ -308,7 +311,7 @@ export const frPhrases = {
   "Passenger liability insurance": "Assurance responsabilité passagers",
   "Identity": "Identité",
   // Publishing
-  "Search {label} by name": "Rechercher : {label} par nom",
+  "Search {label} by name": "Rechercher le {label} par nom",
   "Choose a port": "Choisissez un port",
   "No ports found.": "Aucun port trouvé.",
   "Departure port": "Port de départ",

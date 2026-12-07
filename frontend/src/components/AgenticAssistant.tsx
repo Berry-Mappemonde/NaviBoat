@@ -149,7 +149,7 @@ export function AgenticAssistant() {
       aria-controls="naviboat-assistant" onClick={() => setOpen(value => !value)}>{t("Agentic Assistant")}</button>
     <section hidden={!open} id="naviboat-assistant" className="agent-panel" aria-label={t("Agentic Assistant")}>
       <div className="agent-toolbar">
-        <div><h2>{t("Agentic Assistant")}</h2><p>{mode ? t("Your Otari API key") : "NaviBoat-funded inference"}</p></div>
+        <div><h2>{t("Agentic Assistant")}</h2><p>{mode ? t("Your Otari API key") : t("NaviBoat-funded inference")}</p></div>
         <button type="button" className="secondary" aria-haspopup="dialog" disabled={busy}
           onClick={() => setSettingsOpen(true)}>{t("AI model settings")}</button>
         <button type="button" className="secondary" aria-label={t("Close assistant")}

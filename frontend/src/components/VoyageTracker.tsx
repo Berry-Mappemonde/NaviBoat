@@ -39,11 +39,11 @@ export function VoyageTracker({ tracking, token, onAccount }: {
   const time = (value: string | null) => value ? dateTime(value) : t("Unavailable");
   return (
     <section className="p7-card p7-tracker" aria-label={t("Live leg tracker")}>
-      <h3>Live leg tracker{leg === null ? "" : ` · Leg ${leg + 1}`}</h3>
+      <h3>{leg === null ? t("Live leg tracker") : t("Live leg tracker · {name}", { name: t("Leg {number}", { number: leg + 1 }) })}</h3>
       <p className="simulation-banner"><strong>{t("Demo mode — no real maritime distress alert transmitted")}</strong></p>
       {position && tracking.progress_percent !== null ? <>
         <p>{t(statusLabels[tracking.status])} · {t("map.track")}</p>
-        <label className="p7-progress">Estimated route progress · {tracking.progress_percent}%
+        <label className="p7-progress">{t("Estimated route progress · {percent}%", { percent: tracking.progress_percent })}
           <progress value={tracking.progress_percent} max={100} /></label>
         <dl className="facts">
           <dt>{t("Latitude / longitude")}</dt><dd>{position.lat.toFixed(4)}, {position.lon.toFixed(4)}</dd>

@@ -861,6 +861,7 @@ button.secondary {
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem;
+  margin-bottom: 0.9rem;
 }
 
 .p7-dialog-header h2 { margin: 0; }
@@ -880,8 +881,9 @@ button.secondary {
 .p7-card summary, .p7-records summary { cursor: pointer; }
 .p7-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .p7-checklist { display: grid; gap: 0.45rem; padding: 0.7rem; border: 1px solid #547889; }
-.p7-checklist label, .work-form .p7-checkline { display: flex; gap: 0.5rem; align-items: center; }
-.p7-checklist input[type="checkbox"], .p7-checkline input[type="checkbox"] { width: auto; margin: 0; }
+.p7-checklist label, .p7-checkline { display: flex; flex-direction: row; gap: 0.5rem; align-items: center; text-align: left; }
+.p7-checklist input[type="checkbox"], .p7-checkline input[type="checkbox"],
+.work-form .work-check input[type="checkbox"] { flex: 0 0 auto; width: auto; margin: 0; }
 .p7-condition-photo { display: block; max-width: 100%; max-height: 18rem; margin-top: 0.45rem; object-fit: contain; }
 .p7-progress { display: grid; gap: 0.25rem; }
 .p7-progress progress { width: 100%; }
@@ -1002,6 +1004,7 @@ button.secondary {
   min-width: min(26rem, 100%);
 }
 
+.confirm-body .facts { grid-template-columns: max-content minmax(0, 1fr); column-gap: 1.25rem; }
 .confirm-body .facts dd { overflow-wrap: anywhere; }
 .confirm-actions { justify-content: flex-end; }
 
