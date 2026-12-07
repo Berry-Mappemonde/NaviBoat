@@ -216,23 +216,27 @@ test("real Leaflet clusters count offers and handle coincident markers", async (
 test("a Leaflet voyage line selects its linked leg", async ({ page }) => {
   await page.setViewportSize(dimensions.desktop);
   await page.goto("/?view=berry&type=bareboat");
-  const point = await page.waitForFunction(() => {
-    const line = document.querySelector<SVGPathElement>(".leaflet-overlay-pane path.leaflet-interactive");
-    if (!line || line.closest(".leaflet-zoom-anim, .leaflet-pan-anim")) return null;
-    const matrix = line.getScreenCTM();
-    if (!matrix) return null;
-    for (const fraction of [0.2, 0.5, 0.65]) {
-      const position = line.getPointAtLength(line.getTotalLength() * fraction).matrixTransform(matrix);
-      const x = Math.round(position.x);
-      const y = Math.round(position.y);
-      if (document.elementFromPoint(x, y) === line) return { x, y };
-    }
-    return null;
-  });
-  const position = await point.jsonValue();
-  if (!position) throw new Error("The first voyage segment has no exposed clickable stroke.");
-  await page.mouse.click(position.x, position.y);
-  await expect(page.getByRole("button", { name: /Leg 1 · La Rochelle/ })).toHaveAttribute("aria-pressed", "true");
+  const leg1 = page.getByRole("button", { name: /Leg 1 · La Rochelle/ });
+  // Click a point on the rendered stroke (not the bounding-box centre); retry while Leaflet settles its view.
+  await expect(async () => {
+    const position = await page.evaluate(() => {
+      const line = document.querySelector<SVGPathElement>(".leaflet-overlay-pane path.leaflet-interactive");
+      if (!line || line.closest(".leaflet-zoom-anim, .leaflet-pan-anim")) return null;
+      const matrix = line.getScreenCTM();
+      if (!matrix) return null;
+      for (const fraction of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+        const local = line.getPointAtLength(line.getTotalLength() * fraction);
+        const point = new DOMPoint(local.x, local.y).matrixTransform(matrix);
+        const x = Math.round(point.x);
+        const y = Math.round(point.y);
+        if (document.elementFromPoint(x, y) === line) return { x, y };
+      }
+      return null;
+    });
+    expect(position, "an exposed point on the first voyage segment").not.toBeNull();
+    await page.mouse.click(position!.x, position!.y);
+    await expect(leg1).toHaveAttribute("aria-pressed", "true", { timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
   await expect(details(page).getByRole("heading", { name: /Berry-Mappemonde — leg 1/ })).toBeVisible();
   await expect(page).toHaveURL(/offer=offer-berry-leg-01/);
 });
@@ -401,7 +405,9 @@ test("an API that never answers times out after 90 s with a translated error and
   await page.clock.fastForward(5_000);
   await expect(page.getByTestId("waking-banner")).toBeVisible();
   await page.clock.fastForward(86_000);
-  await expect(page.getByRole("alert").filter({ hasText: "did not answer within 90 seconds" })).toBeVisible();
+  // Other reads may also be in flight when the fake clock jumps; scope to the offers error.
+  const offersError = page.locator(".resource-error").filter({ has: page.getByRole("button", { name: "Retry offers" }) });
+  await expect(offersError.getByRole("alert").filter({ hasText: "did not answer within 90 seconds" })).toBeVisible();
   await expect(page.locator(".offer-card")).toHaveCount(0);
   await page.unroute(offers);
   await page.getByRole("button", { name: "Retry offers" }).click();

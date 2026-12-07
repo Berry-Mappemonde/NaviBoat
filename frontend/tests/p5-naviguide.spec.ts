@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { guardLiveApi } from "./live-guard";
+
+guardLiveApi();
 
 const showcasePath = "**/api/voyages/showcase/berry-mappemonde";
 

@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { guardLiveApi } from "./live-guard";
+
+guardLiveApi();
 
 const viewportRead = (response: { url(): string; ok(): boolean }, zoom?: number) => {
   const url = new URL(response.url());

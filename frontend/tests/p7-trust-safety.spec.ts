@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Request } from "@playwright/test";
 import { guardLiveApi } from "./live-guard";
 
 const run = process.env.P7_FIXTURE_RUN;
@@ -94,6 +94,28 @@ async function sendMessage(dialog: Locator, message: string) {
   await expect(dialog.getByText(message, { exact: true })).toBeVisible();
 }
 
+// Go back must send no write; Confirm must send exactly one.
+async function confirmWrite(trigger: Locator, title: string, path: RegExp) {
+  const page = trigger.page();
+  const writes: string[] = [];
+  const track = (request: Request) => {
+    if (request.method() !== "GET" && path.test(new URL(request.url()).pathname)) writes.push(request.url());
+  };
+  page.on("request", track);
+  try {
+    const dialog = page.getByRole("dialog", { name: `Confirm: ${title}` });
+    await trigger.click();
+    await dialog.getByTestId("confirm-dialog-go-back").click();
+    await expect(dialog).toHaveCount(0);
+    expect(writes, `${title}: Go back sends nothing`).toEqual([]);
+    await trigger.click();
+    await dialog.getByTestId("confirm-dialog-confirm").click();
+    await expect.poll(() => writes.length, { message: `${title}: Confirm sends one write` }).toBe(1);
+  } finally {
+    page.off("request", track);
+  }
+}
+
 async function condition(dialog: Locator, phase: "check-in" | "check-out") {
   await dialog.getByLabel("Hull and deck").check();
   await dialog.getByLabel("Safety equipment").check();
@@ -101,14 +123,14 @@ async function condition(dialog: Locator, phase: "check-in" | "check-out") {
     name: "condition.png", mimeType: "image/png", buffer: pixel,
   });
   await dialog.getByLabel("Condition notes").fill(`Vessel photographed at ${phase}.`);
-  await dialog.getByRole("button", { name: `Record ${phase}`, exact: true }).click();
+  await confirmWrite(dialog.getByRole("button", { name: `Record ${phase}`, exact: true }), `Record ${phase}`, /\/check-events$/);
   await expect(dialog.getByRole("status")).toContainText(`${phase} recorded.`.replace(/^c/, "C"));
 }
 
 async function rate(dialog: Locator, value: string, comment: string) {
   await dialog.getByLabel("Rating").selectOption(value);
   await dialog.getByLabel("Review comment").fill(comment);
-  await dialog.getByRole("button", { name: "Submit review" }).click();
+  await confirmWrite(dialog.getByRole("button", { name: "Submit review" }), "Submit review", /\/reviews$/);
   await expect(dialog.getByRole("status")).toContainText("Review saved.");
   await expect(dialog.getByText(comment)).toBeVisible();
 }
@@ -117,7 +139,7 @@ async function sign(card: Locator, role: "Guest" | "Host") {
   await card.getByText("Read contract terms", { exact: true }).click();
   await expect(card.getByText(/NaviBoat Mode B charter agreement/)).toBeVisible();
   await card.getByLabel("I agree to these charter terms.").check();
-  await card.getByRole("button", { name: "Sign contract" }).click();
+  await confirmWrite(card.getByRole("button", { name: "Sign contract" }), "Sign contract", /\/contract\/sign$/);
   await expect(card.getByRole("status")).toHaveText("Contract signed.");
   await expect(card.locator(`dt:text-is("${role} signature") + dd`))
     .toContainText("Signed");
@@ -126,7 +148,7 @@ async function sign(card: Locator, role: "Guest" | "Host") {
 async function assertBeacon(api: APIRequestContext, page: Page, tracker: Locator) {
   const sent = page.waitForResponse(response =>
     response.url().includes("/emergency") && response.request().method() === "POST");
-  await tracker.getByRole("button", { name: "Record demo emergency" }).click();
+  await confirmWrite(tracker.getByRole("button", { name: "Record demo emergency" }), "Record emergency alert", /\/emergency$/);
   const alert = await sent;
   expect(alert.status()).toBe(201);
   const body = await alert.json();
@@ -164,7 +186,7 @@ test("book a Mode A leg", async ({ page, browser }) => {
       .toContainText("Board at the marina office.");
     await drawer.getByRole("button", { name: "Close", exact: true }).click();
     const bookings = await selectBooking(host, id);
-    await bookings.getByRole("button", { name: "Confirm booking" }).click();
+    await confirmWrite(bookings.getByRole("button", { name: "Confirm booking" }), "Confirm booking request", /\/confirm$/);
     await expect(bookings.getByText("Booking status · confirmed")).toBeVisible();
     await checkout.getByRole("button", { name: "Refresh booking" }).click();
     const trust = checkout.getByRole("region", { name: "Booking trust and safety" });
@@ -222,7 +244,7 @@ test("book a Mode B cabin", async ({ page, browser }) => {
   const host = await hostPage(browser);
   try {
     const bookings = await selectBooking(host, id);
-    await bookings.getByRole("button", { name: "Confirm booking" }).click();
+    await confirmWrite(bookings.getByRole("button", { name: "Confirm booking" }), "Confirm booking request", /\/confirm$/);
     await expect(bookings.getByText("Booking status · confirmed")).toBeVisible();
     const hostContract = bookings.getByRole("region", { name: "Mode B contract and weather clause" });
     await expect(hostContract.locator("code")).toHaveText(hash!);
@@ -230,7 +252,7 @@ test("book a Mode B cabin", async ({ page, browser }) => {
     await hostContract.getByText("Record an official weather notice", { exact: true }).click();
     await hostContract.getByLabel("Weather trigger").selectOption("bms");
     await hostContract.getByLabel("Official notice reference").fill("TEST-BMS-01");
-    await hostContract.getByRole("button", { name: "Apply weather clause" }).click();
+    await confirmWrite(hostContract.getByRole("button", { name: "Apply weather clause" }), "Apply weather clause", /\/weather-clause$/);
     await expect(hostContract.getByRole("status")).toContainText("authorization was voided");
     await expect(hostContract.getByText(/Triggered · BMS/)).toBeVisible();
     await checkout.getByRole("button", { name: "Refresh booking" }).click();
@@ -253,7 +275,7 @@ test("rent a bareboat", async ({ page, browser }) => {
   const host = await hostPage(browser);
   try {
     const bookings = await selectBooking(host, id);
-    await bookings.getByRole("button", { name: "Confirm booking" }).click();
+    await confirmWrite(bookings.getByRole("button", { name: "Confirm booking" }), "Confirm booking request", /\/confirm$/);
     await expect(bookings.getByText("Booking status · confirmed")).toBeVisible();
     const hostContract = bookings.getByRole("region", { name: "Mode B contract and weather clause" });
     await sign(hostContract, "Host");
@@ -261,7 +283,7 @@ test("rent a bareboat", async ({ page, browser }) => {
     await hostContract.getByText("Record an official weather notice", { exact: true }).click();
     await hostContract.getByLabel("Weather trigger").selectOption("government_warning");
     await hostContract.getByLabel("Official notice reference").fill("TEST-GOV-02");
-    await hostContract.getByRole("button", { name: "Apply weather clause" }).click();
+    await confirmWrite(hostContract.getByRole("button", { name: "Apply weather clause" }), "Apply weather clause", /\/weather-clause$/);
     await expect(hostContract.getByRole("status")).toContainText("captured funds were refunded");
     await expect(hostContract.getByText("Triggered · Government warning")).toBeVisible();
     await checkout.getByRole("button", { name: "Refresh booking" }).click();

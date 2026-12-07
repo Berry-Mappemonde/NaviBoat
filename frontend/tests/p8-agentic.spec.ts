@@ -358,7 +358,8 @@ test("7 · bounds repeated requests to the same peer", async ({ page }) => {
 });
 
 test("a third-party caller reads the export and completes a demo in NaviBoat’s confirmation window", async ({ page, baseURL, request, context }) => {
-  const navi = "https://naviboat-fixture.test";
+  // Serve the bridge from the origin the bundle was built for, so the bridge CSP 'self' covers its API calls.
+  const navi = new URL(baseURL!).origin;
   const caller = "https://api.naviguide.fr";
   const writes: string[] = [];
   await context.route(`${navi}/**`, async route => {
