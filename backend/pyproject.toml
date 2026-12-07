@@ -61,7 +61,7 @@ disable_error_code = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["shapely", "shapely.*"]
+module = ["shapely", "shapely.*", "numpy", "numpy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

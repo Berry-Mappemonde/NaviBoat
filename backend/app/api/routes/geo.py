@@ -18,6 +18,8 @@ from app.models.geo import Eez, Mpa, PortEez, PortMpa
 from app.models.port import Port
 from app.schemas.common import PortOut
 from app.schemas.geo import AreaContext, PortCluster, PortContext, ViewportPort, ViewportPorts
+from app.services.eez_snapshot import SOURCE_VERSION, Zone, eezs_at
+from app.services.vector_tiles import sqlite_layer_tile
 
 router = APIRouter(prefix="/geo", tags=["geo"])
 PAGE_SIZE = 500
@@ -173,6 +175,27 @@ def _area_context(area: Mpa | Eez) -> AreaContext:
     )
 
 
+def _snapshot_area(zone: Zone) -> AreaContext:
+    return AreaContext(
+        id=zone.id,
+        name=zone.name,
+        source_id=zone.source_id,
+        source_version=SOURCE_VERSION,
+        sovereignty=zone.sovereign,
+        jurisdiction=zone.jurisdiction,
+    )
+
+
+def _mvt_response(tile: bytes, if_none_match: str | None) -> Response:
+    etag = f'"{hashlib.sha256(tile).hexdigest()}"'
+    headers = {"ETag": etag, "Cache-Control": "public, max-age=300"}
+    if if_none_match and any(
+        value.strip().removeprefix("W/") in (etag, "*") for value in if_none_match.split(",")
+    ):
+        return Response(status_code=304, headers=headers)
+    return Response(tile, media_type=MVT_MEDIA_TYPE, headers=headers)
+
+
 @router.get("/ports/{port_id:path}/context", response_model=PortContext)
 def port_context(port_id: str, db: Session = Depends(get_db)) -> PortContext:
     port = db.get(Port, port_id)
@@ -184,13 +207,19 @@ def port_context(port_id: str, db: Session = Depends(get_db)) -> PortContext:
         .where(PortMpa.port_id == port_id, Mpa.is_public.is_(True))
         .order_by(Mpa.name, Mpa.id)
     )
-    eezs = db.scalars(
-        select(Eez).join(PortEez).where(PortEez.port_id == port_id).order_by(Eez.name, Eez.id)
-    )
+    # Ingested rows keep the tested catalogue. The free SQLite demo has none,
+    # so the harbor is matched against the simplified Marine Regions snapshot.
+    if db.get_bind().dialect.name != "postgresql" and db.scalar(select(Eez.id).limit(1)) is None:
+        eez_context = [_snapshot_area(zone) for zone in eezs_at(port.longitude, port.latitude)]
+    else:
+        eez_rows = db.scalars(
+            select(Eez).join(PortEez).where(PortEez.port_id == port_id).order_by(Eez.name, Eez.id)
+        )
+        eez_context = [_area_context(area) for area in eez_rows]
     return PortContext(
         port=PortOut.model_validate(port),
         mpas=[_area_context(area) for area in mpas],
-        eezs=[_area_context(area) for area in eezs],
+        eezs=eez_context,
     )
 
 
@@ -206,7 +235,7 @@ def vector_tile(
     if not 0 <= z <= 18 or not (0 <= x < 2**z and 0 <= y < 2**z):
         raise HTTPException(422, "Tile coordinates outside zoom or XYZ bounds")
     if db.get_bind().dialect.name != "postgresql":
-        raise HTTPException(503, "Vector tiles require PostGIS")
+        return _mvt_response(sqlite_layer_tile(db, layer, z, x, y), if_none_match)
 
     public_filter = "AND areas.is_public" if layer == "mpas" else ""
     data = db.execute(
@@ -228,11 +257,4 @@ def vector_tile(
         """),
         {"layer": layer, "z": z, "x": x, "y": y},
     ).scalar_one()
-    tile = bytes(data or b"")
-    etag = f'"{hashlib.sha256(tile).hexdigest()}"'
-    headers = {"ETag": etag, "Cache-Control": "public, max-age=300"}
-    if if_none_match and any(
-        value.strip().removeprefix("W/") in (etag, "*") for value in if_none_match.split(",")
-    ):
-        return Response(status_code=304, headers=headers)
-    return Response(tile, media_type=MVT_MEDIA_TYPE, headers=headers)
+    return _mvt_response(bytes(data or b""), if_none_match)
