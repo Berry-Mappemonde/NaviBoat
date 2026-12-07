@@ -268,7 +268,10 @@ test("FR: Mode A/B wording, my simulated bookings, reload, new tab, confirmed ca
     expect(consoleText.some(text => text.includes(token))).toBe(false);
   }
 
+  await page.goto("/?offer=offer-leg-med-modea");
   await page.reload();
+  const berthsLeft = page.getByTestId("offer-details").getByTestId("offer-details-berths-left");
+  await expect(berthsLeft).toHaveText(String(before - 1));
   await page.getByTestId("nav-my-bookings").click();
   const panel = page.getByTestId("tab-bookings-panel");
   await expect(panel.locator(".tab-booking")).toHaveCount(2);
@@ -297,6 +300,8 @@ test("FR: Mode A/B wording, my simulated bookings, reload, new tab, confirmed ca
   await expect(legItem.getByTestId("tab-booking-escrow")).toHaveText("Annulé");
   await expect(legItem.getByTestId("tab-booking-cancel")).toHaveCount(0);
   expect(await berths()).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(berthsLeft).toHaveText(String(before));
   for (const token of tokens) expect(urls.some(url => url.includes(token))).toBe(false);
 });
 

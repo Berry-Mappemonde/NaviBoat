@@ -1034,3 +1034,7 @@ button.secondary {
 .nav-count { font-variant-numeric: tabular-nums; }
 
 button:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.p7-dialog-header button { flex-shrink: 0; white-space: nowrap; }
+header nav.actions { gap: 0.4rem; }
+header nav.actions button { padding-inline: 0.65rem; }

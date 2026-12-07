@@ -330,7 +330,8 @@ function Marketplace() {
         <LanguageSwitch />
       </header>
       {waking && <p className="waking-banner" role="status" data-testid="waking-banner">{t("status.waking")}</p>}
-      {tabBookingsOpen && <GuestBookingsDrawer onDismiss={() => setTabBookingsOpen(false)} />}
+      {tabBookingsOpen && <GuestBookingsDrawer onDismiss={() => setTabBookingsOpen(false)}
+        onChange={() => { voyages.retry(); berry.retry(); }} />}
 
       {messages && <MessagingDrawer token={token} target={messages.target}
         onDismiss={() => setMessages(null)} onAccount={openAccount} />}

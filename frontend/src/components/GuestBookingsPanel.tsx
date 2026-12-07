@@ -11,7 +11,7 @@ import { LegalModeBadge } from "./LegalModeBadge";
 
 type Loaded = { view?: BookingView; offer?: Offer; gone?: boolean; error?: unknown };
 
-function GuestBookingItem({ entry }: { entry: GuestBookingEntry }) {
+function GuestBookingItem({ entry, onChange }: { entry: GuestBookingEntry; onChange: () => void }) {
   const { t, money, dateTime, error: describe } = useI18n();
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>({});
@@ -49,6 +49,7 @@ function GuestBookingItem({ entry }: { entry: GuestBookingEntry }) {
       await progressEscrow(view.escrow.id, "cancel", cancelKey.current, entry.booking_token);
       cancelKey.current = null;
       setRevision(value => value + 1);
+      onChange();
     } catch (reason) {
       if (reason instanceof ApiError && reason.status < 500) cancelKey.current = null;
       setFailure(reason);
@@ -104,7 +105,7 @@ function GuestBookingItem({ entry }: { entry: GuestBookingEntry }) {
   );
 }
 
-export function GuestBookingsDrawer({ onDismiss }: { onDismiss: () => void }) {
+export function GuestBookingsDrawer({ onDismiss, onChange = () => {} }: { onDismiss: () => void; onChange?: () => void }) {
   const { t } = useI18n();
   const entries = useGuestBookings();
   return (
@@ -113,7 +114,7 @@ export function GuestBookingsDrawer({ onDismiss }: { onDismiss: () => void }) {
         <p className="meta">{t("tab.subtitle")}</p>
         {entries.length === 0
           ? <p role="status" data-testid="tab-bookings-empty">{t("tab.empty")}</p>
-          : <ul className="tab-booking-list">{entries.map(entry => <GuestBookingItem key={entry.booking_id} entry={entry} />)}</ul>}
+          : <ul className="tab-booking-list">{entries.map(entry => <GuestBookingItem key={entry.booking_id} entry={entry} onChange={onChange} />)}</ul>}
       </section>
     </Dialog>
   );

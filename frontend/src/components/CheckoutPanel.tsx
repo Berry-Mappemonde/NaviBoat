@@ -267,9 +267,9 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
           {!token && <p className="meta">{t("checkout.savedInTab")}</p>}
           {view.booking.status === "pending" && <p role="status">{t("checkout.pending")}</p>}
           <p>{t("checkout.authorizedTotal")} <strong>{money(receipt.pricing.total_amount_cents, offer.currency)}</strong></p>
-          {commercial && Boolean(view.escrow.deposit_amount_cents) && <p>
-            {view.escrow.deposit_released_at ? t("checkout.depositReleased") : t("checkout.depositHold")}:{" "}
-            {money(view.escrow.deposit_amount_cents, offer.currency)}
+          {commercial && Boolean(view.escrow.deposit_amount_cents) && <p data-testid="checkout-deposit">
+            {t(view.escrow.deposit_released_at ? "checkout.depositReleased" : "checkout.depositHold",
+              { amount: money(view.escrow.deposit_amount_cents, offer.currency) })}
           </p>}
           <EscrowTimeline escrow={view.escrow} />
           <div className="actions">
