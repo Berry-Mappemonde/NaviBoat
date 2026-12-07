@@ -1,3 +1,4 @@
+import { isMessageKey, useI18n, type MessageKey } from "../i18n/core";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   accountApi, ApiError, authenticate, getAccount, mayPublish, mayReview,
@@ -13,6 +14,7 @@ import { messageFor } from "../workspace";
 type Section = "profile" | "offers" | "review" | "bookings";
 
 function SignIn({ onSignIn }: { onSignIn: (token: string, user: AccountUser) => void }) {
+  const { t } = useI18n();
   const [register, setRegister] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,18 +39,18 @@ function SignIn({ onSignIn }: { onSignIn: (token: string, user: AccountUser) => 
 
   return (
     <section className="work-panel signin-panel">
-      <h2>{register ? "Create a NaviBoat account" : "Sign in to NaviBoat"}</h2>
+      <h2>{register ? t("Create a NaviBoat account") : t("Sign in to NaviBoat")}</h2>
       <form onSubmit={submit} className="work-form">
-        {register && <label>Full name<input name="name" autoComplete="name" required maxLength={256} /></label>}
-        <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-        <label>Password<input name="password" type="password" required minLength={register ? 8 : undefined}
+        {register && <label>{t("Full name")}<input name="name" autoComplete="name" required maxLength={256} /></label>}
+        <label>{t("Email")}<input name="email" type="email" autoComplete="username" required /></label>
+        <label>{t("Password")}<input name="password" type="password" required minLength={register ? 8 : undefined}
           autoComplete={register ? "new-password" : "current-password"} /></label>
         {error && <p role="alert" className="error">{error}</p>}
         <div className="actions">
-          <button disabled={busy}>{register ? "Create account" : "Sign in"}</button>
+          <button disabled={busy}>{register ? t("Create account") : t("Sign in")}</button>
           <button type="button" className="secondary" disabled={busy}
             onClick={() => { setRegister(!register); setError(""); }}>
-            {register ? "Use an existing account" : "Register as a guest"}
+            {register ? t("Use an existing account") : t("Register as a guest")}
           </button>
         </div>
       </form>
@@ -65,6 +67,7 @@ export function AccountWorkspace({ ports, voyages, onPublished, onChange, token,
   setToken: (token: string | null) => void;
   onMessage: (target: MessagingTarget) => void;
 }) {
+  const { t } = useI18n();
   const [user, setUser] = useState<AccountUser | null>(null);
   const [section, setSection] = useState<Section>("profile");
   const [sessionError, setSessionError] = useState("");
@@ -104,8 +107,8 @@ export function AccountWorkspace({ ports, voyages, onPublished, onChange, token,
   if (!user || !api) return <main className="workspace">
     {sessionError ? <div className="work-panel">
       <p className="error" role="alert">{sessionError}</p>
-      <button onClick={() => { setSessionError(""); setAttempt(attempt + 1); }}>Retry account</button>
-    </div> : <p role="status">Loading your account…</p>}
+      <button onClick={() => { setSessionError(""); setAttempt(attempt + 1); }}>{t("Retry account")}</button>
+    </div> : <p role="status">{t("Loading your account…")}</p>}
   </main>;
 
   return (
@@ -113,19 +116,19 @@ export function AccountWorkspace({ ports, voyages, onPublished, onChange, token,
       <div className="workspace-bar">
         <div>
           <h2>{user.full_name}</h2>
-          <p className="meta">{user.role.replace("_", " ")}</p>
+          <p className="meta">{isMessageKey(`role.${user.role}`) ? t(`role.${user.role}` as MessageKey) : user.role.replace("_", " ")}</p>
         </div>
-        <button className="secondary" onClick={signOut}>Sign out</button>
+        <button className="secondary" onClick={signOut}>{t("Sign out")}</button>
       </div>
-      <nav aria-label="Account navigation" className="actions workspace-nav">
+      <nav aria-label={t("Account navigation")} className="actions workspace-nav">
         <button className={section === "profile" ? "" : "secondary"} aria-current={section === "profile" ? "page" : undefined}
-          onClick={() => setSection("profile")}>Profile &amp; Fleet</button>
+          onClick={() => setSection("profile")}>{t("Profile & Fleet")}</button>
         <button className={section === "bookings" ? "" : "secondary"} aria-current={section === "bookings" ? "page" : undefined}
-          onClick={() => setSection("bookings")}>Bookings</button>
+          onClick={() => setSection("bookings")}>{t("Bookings")}</button>
         {mayPublish(user) && <button className={section === "offers" ? "" : "secondary"} aria-current={section === "offers" ? "page" : undefined}
-          onClick={() => setSection("offers")}>Publish offers</button>}
+          onClick={() => setSection("offers")}>{t("Publish offers")}</button>}
         {mayReview(user) && <button className={section === "review" ? "" : "secondary"} aria-current={section === "review" ? "page" : undefined}
-          onClick={() => setSection("review")}>Review queue</button>}
+          onClick={() => setSection("review")}>{t("Review queue")}</button>}
       </nav>
       {section === "bookings" && <ParticipantBookings token={token} onMessage={onMessage} />}
       {section === "profile" && <FleetPanel api={api} fleetEnabled={mayPublish(user)} />}

@@ -6,8 +6,11 @@ import { LegalModeBadge } from "./LegalModeBadge";
 
 export interface ConfirmRequest {
   action: MessageKey;
-  offerTitle: string;
-  mode: LegalMode;
+  offerTitle?: string;
+  mode?: LegalMode;
+  target?: string;
+  // Booking and escrow steps are simulations; account and compliance actions are real local writes.
+  simulation?: boolean;
   amount?: { label: MessageKey; cents: number; currency: string };
   // Rendered with the active locale so a language switch keeps the open dialog current.
   details?: [MessageKey, (i18n: I18n) => string][];
@@ -30,11 +33,14 @@ export function ConfirmDialog({ request, onDismiss }: { request: ConfirmRequest;
   return (
     <Dialog title={title} onDismiss={onDismiss}>
       <div className="confirm-body" data-testid="confirm-dialog">
-        <p className="simulation-banner" data-testid="confirm-dialog-simulation"><strong>{t("confirm.simulation")}</strong></p>
+        {request.simulation !== false &&
+          <p className="simulation-banner" data-testid="confirm-dialog-simulation"><strong>{t("confirm.simulation")}</strong></p>}
         <dl className="facts">
           <dt>{t("confirm.action")}</dt><dd data-testid="confirm-dialog-action">{t(request.action)}</dd>
-          <dt>{t("confirm.offer")}</dt><dd data-testid="confirm-dialog-offer">{request.offerTitle}</dd>
-          <dt>{t("confirm.mode")}</dt><dd data-testid="confirm-dialog-mode"><LegalModeBadge mode={request.mode} /></dd>
+          {request.target !== undefined && <><dt>{t("Target")}</dt><dd data-testid="confirm-dialog-target">{request.target}</dd></>}
+          {request.offerTitle !== undefined &&
+            <><dt>{t("confirm.offer")}</dt><dd data-testid="confirm-dialog-offer">{request.offerTitle}</dd></>}
+          {request.mode && <><dt>{t("confirm.mode")}</dt><dd data-testid="confirm-dialog-mode"><LegalModeBadge mode={request.mode} /></dd></>}
           {request.details?.map(([label, value]) => (
             <Fragment key={label}><dt>{t(label)}</dt><dd>{value(i18n)}</dd></Fragment>
           ))}

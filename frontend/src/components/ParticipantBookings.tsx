@@ -3,6 +3,7 @@ import { confirmParticipantBooking, listParticipantBookings, newBookingKey } fro
 import { useI18n } from "../i18n/core";
 import { messageFor, useWorkspaceData } from "../workspace";
 import { bookingStatusLabel } from "./bookingStatus";
+import { useConfirm } from "./useConfirm";
 import { BookingTrustPanel } from "./BookingTrustPanel";
 import { LegalModeBadge } from "./LegalModeBadge";
 import type { MessagingTarget } from "./MessagingDrawer";
@@ -12,6 +13,7 @@ export function ParticipantBookings({ token, onMessage }: {
   onMessage: (target: MessagingTarget) => void;
 }) {
   const { t } = useI18n();
+  const { ask, dialog } = useConfirm();
   const load = useCallback((signal: AbortSignal) => listParticipantBookings(token, signal), [token]);
   const bookings = useWorkspaceData(load);
   const [selected, setSelected] = useState("");
@@ -50,10 +52,14 @@ export function ParticipantBookings({ token, onMessage }: {
         <p>{t("participant.status", { status: bookingStatusLabel(t, booking.status) })}</p>
         {error && <p className="error" role="alert">{error}</p>}
         {booking.role === "skipper_owner" && booking.status === "pending" &&
-          <button type="button" disabled={busy} onClick={() => void confirm(booking.id)}>{t("participant.confirm")}</button>}
+          <button type="button" disabled={busy} onClick={() => ask({
+            action: "Confirm booking request", offerTitle: booking.offer_title, mode: booking.legal_mode, target: booking.id,
+            onConfirm: () => void confirm(booking.id),
+          })}>{t("participant.confirm")}</button>}
         <BookingTrustPanel key={booking.id} token={token} bookingId={booking.id} title={booking.offer_title}
           onMessage={onMessage} onWeather={bookings.reload} dataVersion={booking.status} />
       </div>}
+      {dialog}
     </section>
   );
 }

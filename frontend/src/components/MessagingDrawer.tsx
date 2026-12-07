@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n/core";
 import { useEffect, useState, type FormEvent } from "react";
 import { fetchMessages, messagePageSize, sendMessage, type InboxEntry, type MessageContext } from "../api";
 import { messageFor } from "../workspace";
@@ -9,6 +10,7 @@ export interface MessagingTarget {
 }
 
 function ConversationList({ token, target }: { token: string; target?: MessagingTarget }) {
+  const { t } = useI18n();
   const [threadId, setThreadId] = useState<string>();
   const [showInbox, setShowInbox] = useState(!target);
   const [rows, setRows] = useState<InboxEntry[]>([]);
@@ -95,11 +97,11 @@ function ConversationList({ token, target }: { token: string; target?: Messaging
     <>
       <div className="actions">
         {!showInbox && <button className="secondary" type="button" disabled={paging || sending}
-          onClick={() => showThread()}>All conversations</button>}
+          onClick={() => showThread()}>{t("All conversations")}</button>}
         <button className="secondary" type="button" disabled={loading || paging || sending}
-          onClick={() => { setError(""); setOlder([]); setLoading(true); setRevision(value => value + 1); }}>Refresh messages</button>
+          onClick={() => { setError(""); setOlder([]); setLoading(true); setRevision(value => value + 1); }}>{t("Refresh messages")}</button>
       </div>
-      {loading && <p role="status">Loading messages…</p>}
+      {loading && <p role="status">{t("Loading messages…")}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {showInbox && (
         entries.length ? <ul className="p7-inbox">{entries.map(entry =>
@@ -107,26 +109,26 @@ function ConversationList({ token, target }: { token: string; target?: Messaging
             <button type="button" className="secondary" disabled={paging}
               onClick={() => showThread(entry.thread_id)}>
               <strong>{entry.counterpart_name}</strong> · {entry.offer_title}
-              <span>{entry.booking_id ? "Booking" : "Offer enquiry"} · {entry.body}</span>
+              <span>{entry.booking_id ? t("Booking") : t("Offer enquiry")} · {entry.body}</span>
             </button>
           </li>
-        )}</ul> : !loading && <p>No conversations yet. Open an offer or booking to start one.</p>
+        )}</ul> : !loading && <p>{t("No conversations yet. Open an offer or booking to start one.")}</p>
       )}
       {!showInbox && <h3>{rows[0] ? `${rows[0].counterpart_name} · ${rows[0].offer_title}` : target?.title}</h3>}
       {(showInbox || showHistory) && more && <button type="button" className="secondary" disabled={paging || loading || sending}
-        onClick={() => void loadOlder()}>{showInbox ? "More conversations" : "Older messages"}</button>}
-      {showHistory && <ol className="p7-messages" aria-label="Conversation messages">
+        onClick={() => void loadOlder()}>{showInbox ? t("More conversations") : t("Older messages")}</button>}
+      {showHistory && <ol className="p7-messages" aria-label={t("Conversation messages")}>
         {[...entries].reverse().map(message => <li key={message.id} data-mine={message.sent_by_you}>
-          <p className="meta"><strong>{message.sent_by_you ? "You" : message.counterpart_name}</strong>
+          <p className="meta"><strong>{message.sent_by_you ? t("You") : message.counterpart_name}</strong>
             {" · "}<time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString()}</time>
           </p>
           <p>{message.body}</p>
         </li>)}
       </ol>}
       {canCompose && <form className="work-form" onSubmit={send}>
-        <label>Message<textarea required maxLength={4000} value={body}
+        <label>{t("Message")}<textarea required maxLength={4000} value={body}
           onChange={event => setBody(event.target.value)} /></label>
-        <button type="submit" disabled={sending || loading || paging || !body.trim()}>Send message</button>
+        <button type="submit" disabled={sending || loading || paging || !body.trim()}>{t("Send message")}</button>
       </form>}
     </>
   );
@@ -138,14 +140,15 @@ export function MessagingDrawer({ token, target, onDismiss, onAccount }: {
   onDismiss: () => void;
   onAccount: () => void;
 }) {
+  const { t } = useI18n();
   return (
-    <Dialog title="Messages" onDismiss={onDismiss} drawer>
+    <Dialog title={t("Messages")} onDismiss={onDismiss} drawer>
       <p className="simulation-banner p7-message-notice">
-        Keep messages, agreements, and payments on NaviBoat to retain Mode A cost-sharing and Mode B charter protections.
+        {t("Keep messages, agreements, and payments on NaviBoat to retain Mode A cost-sharing and Mode B charter protections.")}
       </p>
       {token ? <ConversationList token={token} target={target} /> :
-        <div><p>Sign in to message the other participant.</p>
-          <button type="button" onClick={onAccount}>Open account</button></div>}
+        <div><p>{t("Sign in to message the other participant.")}</p>
+          <button type="button" onClick={onAccount}>{t("Open account")}</button></div>}
     </Dialog>
   );
 }
