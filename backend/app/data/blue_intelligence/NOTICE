@@ -1,0 +1,21 @@
+Simplified Exclusive Economic Zone snapshot
+
+Flanders Marine Institute — Marine Regions, Maritime Boundaries v12
+(CC BY 4.0). https://creativecommons.org/licenses/by/4.0/
+https://www.marineregions.org/
+
+eez_v12_simplified.geojson is derived from data/eez_v12.geojson in the public
+Apache-2.0 snapshot
+https://github.com/Berry-Mappemonde/blue-intelligence-partner-api
+commit 4ecd3cdeb8e07a34c864dc938e8b8dbe03bc1cc1
+(sha256 37351ce0b1f852880bc2c86b546d03e6d81949991b791cc0ef1b7435004e78dd).
+
+Changes from that file: Douglas-Peucker simplification at 0.02 degrees,
+coordinates rounded to 4 decimal places, and properties reduced to mrgid,
+geoname, sovereign and pol_type. All 285 zones are kept. The partner
+repository was not modified.
+
+Required attribution: "Flanders Marine Institute — Marine Regions, Maritime
+Boundaries v12 (CC-BY 4.0)".
+
+Derivative sha256: 94f11a6913916e519c12a4d2378933c78b508cb6f7b3f85ed00793f14ebf4e8f

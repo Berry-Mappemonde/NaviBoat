@@ -120,6 +120,9 @@ def test_port_context_and_mpa_allowlist(client, db_session, tmp_path):
     assert [(zone["sovereignty"], zone["jurisdiction"]) for zone in data["eezs"]] == [
         ("Fixture state", "200NM")
     ]
+    # Ingested rows stay authoritative: Lorient is outside the fixture, so the
+    # SQLite snapshot must not fill the gap.
+    assert client.get("/api/geo/ports/port-lorient/context").json()["eezs"] == []
     assert "omitted" not in response.text
     assert client.get("/api/geo/ports/missing/context").status_code == 404
     counts = client.get("/api/ports/catalog/stats").json()
@@ -129,8 +132,6 @@ def test_port_context_and_mpa_allowlist(client, db_session, tmp_path):
 
 @pytest.mark.parametrize("layer, name", [("mpas", b"Sample MPA Alpha"), ("eezs", b"Sample EEZ")])
 def test_nonempty_mvt_and_cache(client, db_session, layer, name):
-    if db_session.get_bind().dialect.name != "postgresql":
-        pytest.skip("MVT requires PostGIS")
     seed_context(db_session)
     z = 9
     x = int((7 + 180) / 360 * 2**z)
