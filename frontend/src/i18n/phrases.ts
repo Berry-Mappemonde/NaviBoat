@@ -94,7 +94,7 @@ export const frPhrases = {
   "Unavailable": "Indisponible",
   "Difference": "Écart",
   "{value} nm": "{value} NM",
-  "Demonstration itinerary with planned routes and sample berth inventory.": "Itinéraire de démonstration avec routes prévues et couchettes d’exemple.",
+  "NAVIGUIDE stages for the expedition Leopard 46. Crew places and cabins are on request.": "Étapes NAVIGUIDE du Leopard 46 de l’expédition. Places d’équipier et cabines sur demande.",
   "Distance unknown": "Distance inconnue",
   "{count} reported by NAVIGUIDE": "{count} signalées par NAVIGUIDE",
   "{count} voyage legs": "{count} étapes de voyage",

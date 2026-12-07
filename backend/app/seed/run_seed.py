@@ -1,24 +1,36 @@
-"""Seed the demonstration catalogue and publish the sourced expedition headline.
+"""Insert the catalogue once. A later startup never rewrites an existing row.
 
-The official Berry-Mappemonde distance (38,747 nm), departure (15 May 2027),
-and crew size (6) come from the expedition and its NAVIGUIDE snapshot. The
-showcase legs and ETAs are planning data. Berth inventory, rental examples,
-compliance declarations, cost-sharing items, deposits and PSP fees are demo values.
+Berry-Mappemonde stages, dates and ports come from the NAVIGUIDE partner route
+(16 stages, 38,747 nm, departure 15 May 2027, crew of 6, Leopard 46). Those
+crew berths and cabins stay on request: this seed does not invent a tariff.
+
+The other listings are examples. A deposit that sits in a published market
+range cites that range. Charter amounts on those cards are illustrations, not
+copied third-party listings. Re-running the seed does not change prices,
+titles, berths or bookings that are already stored.
 """
 
-import json
-
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database import SessionLocal, init_db
+from app.database import SessionLocal, prepare_storage
+from app.models.booking import Booking
 from app.models.enums import LegalMode, OfferType
 from app.models.offer import CostShareLedger, Offer
 from app.models.port import Port
 from app.models.tariff import TariffConfig
 from app.models.voyage import Voyage, VoyageLeg
 from app.money import eur_to_cents
-from app.services.berry_voyage import BERRY_CREW, BERRY_ID, sync_berry_voyage
+from app.services.berry_voyage import BERRY_CREW, sync_berry_voyage
 from app.services.naviguide_client import get_naviguide_client
+
+EXPEDITION_BOAT = "Leopard 46"
+# Click&Boat help, 22 Apr 2022, as cited in docs/cahier-des-charges-mvp.md.
+DEPOSIT_RANGE_SOURCE = (
+    "Example deposit, not a copied listing. It sits in the €1,000–3,000 average "
+    "range from Click&Boat help (22 Apr 2022), cited in docs/cahier-des-charges-mvp.md. "
+    "The charter amount on this card is an illustration, not that range."
+)
 
 PORTS_SAMPLE = [
     ("port-lorient", "Lorient", "FR", 47.75, -3.37, "Brittany"),
@@ -43,20 +55,6 @@ PORTS_SAMPLE = [
     ("port-cannes", "Cannes", "FR", 43.5528, 7.0174, "Provence-Alpes-Côte d'Azur"),
     ("port-helsinki", "Helsinki", "FI", 60.17, 24.96, "Uusimaa"),
 ]
-
-# Preserve the ten existing demonstration offer prices on a clean seed.
-BERRY_OFFER_CENTS = (
-    63315,
-    184695,
-    116095,
-    168875,
-    126630,
-    68600,
-    147735,
-    221620,
-    58030,
-    200550,
-)
 
 
 def _seed_ports(db: Session) -> None:
@@ -93,46 +91,80 @@ def _seed_tariff(db: Session) -> None:
     db.commit()
 
 
-def _seed_berry_voyage(db: Session) -> None:
-    new_showcase = db.get(Voyage, BERRY_ID) is None
-    voyage = sync_berry_voyage(db, get_naviguide_client())
-    if not new_showcase:
-        db.commit()
-        return
-    for leg, price_cents in zip(voyage.legs, BERRY_OFFER_CENTS, strict=False):
-        idx = leg.leg_index
-        offer_id = f"offer-berry-leg-{idx + 1:02d}"
-        if db.get(Offer, offer_id) is not None:
-            continue
-        leg.berths_left = BERRY_CREW - 1
+def _stage_clock(leg: VoyageLeg) -> str:
+    depart = leg.departure_at.isoformat() if leg.departure_at else "unscheduled"
+    arrive = leg.arrival_eta.isoformat() if leg.arrival_eta else "unscheduled"
+    return f"{depart} to {arrive}"
+
+
+def _insert_expedition_offers(db: Session, voyage: Voyage) -> None:
+    """Add a crew berth and a cabin for each partner stage. Never update a row."""
+    for leg in voyage.legs:
         origin = db.get_one(Port, leg.origin_port_id)
         dest = db.get_one(Port, leg.dest_port_id)
-        offer = Offer(
-            id=offer_id,
-            offer_type=OfferType.voyage_leg,
-            legal_mode=LegalMode.co_navigation,
-            title=f"Berry-Mappemonde — leg {idx + 1} ({origin.name} → {dest.name})",
-            description="Demo crew berth with estimated Mode A capped cost sharing.",
-            origin_port_id=leg.origin_port_id,
-            dest_port_id=leg.dest_port_id,
-            voyage_id=voyage.id,
-            voyage_leg_id=leg.id,
-            base_amount_cents=price_cents,
-            daily_cost_cap_per_person_cents=eur_to_cents(42.0),
-            zero_profit_acknowledged=True,
-            skipper_equal_share=True,
-        )
-        db.add(offer)
-        db.add(
-            CostShareLedger(
-                offer_id=offer.id,
-                daily_cap_per_person_cents=eur_to_cents(42.0),
-                cap_respected=True,
-                skipper_share_included=True,
-                items_json=json.dumps([{"label": "provisioning", "eur": 12.0}]),
+        number = leg.leg_index + 1
+        crew_id = f"offer-berry-leg-{number:02d}"
+        cabin_id = f"offer-berry-cabin-{number:02d}"
+        if db.get(Offer, crew_id) is None:
+            reserved = db.scalar(select(Booking.id).where(Booking.voyage_leg_id == leg.id).limit(1))
+            if reserved is None and leg.berths_left == leg.berths_total:
+                leg.berths_left = BERRY_CREW - 1
+            db.add(
+                Offer(
+                    id=crew_id,
+                    offer_type=OfferType.voyage_leg,
+                    legal_mode=LegalMode.co_navigation,
+                    catalog_kind="expedition",
+                    price_on_request=True,
+                    title=(
+                        f"Berry-Mappemonde — leg {number} crew berth ({origin.name} → {dest.name})"
+                    ),
+                    description=(
+                        f"Crew berth on the Berry-Mappemonde expedition aboard a {EXPEDITION_BOAT} "
+                        f"(crew of {BERRY_CREW}). Stage {origin.name} → {dest.name}, "
+                        f"{_stage_clock(leg)}. Dates, ports and distance come from the NAVIGUIDE "
+                        "partner route (16 stages, departure 15 May 2027, 38,747 nm). "
+                        "The expedition has not published a participation amount."
+                    ),
+                    origin_port_id=leg.origin_port_id,
+                    dest_port_id=leg.dest_port_id,
+                    voyage_id=voyage.id,
+                    voyage_leg_id=leg.id,
+                    base_amount_cents=0,
+                    zero_profit_acknowledged=True,
+                    skipper_equal_share=True,
+                    is_active=True,
+                )
             )
-        )
+        if db.get(Offer, cabin_id) is None:
+            db.add(
+                Offer(
+                    id=cabin_id,
+                    offer_type=OfferType.cabin,
+                    legal_mode=LegalMode.commercial_charter,
+                    catalog_kind="expedition",
+                    price_on_request=True,
+                    title=(f"Berry-Mappemonde — leg {number} cabin ({origin.name} → {dest.name})"),
+                    description=(
+                        f"Cabin on the Berry-Mappemonde stage {origin.name} → {dest.name} "
+                        f"aboard the expedition {EXPEDITION_BOAT}. The NAVIGUIDE partner route "
+                        "does not publish a cabin count or a cabin tariff. "
+                        "This is not a third-party charter listing."
+                    ),
+                    origin_port_id=leg.origin_port_id,
+                    dest_port_id=leg.dest_port_id,
+                    voyage_id=voyage.id,
+                    stage_leg_id=leg.id,
+                    base_amount_cents=0,
+                    is_active=True,
+                )
+            )
     db.commit()
+
+
+def _seed_berry_voyage(db: Session) -> None:
+    voyage = sync_berry_voyage(db, get_naviguide_client())
+    _insert_expedition_offers(db, voyage)
 
 
 def _seed_med_hop_voyage(db: Session) -> None:
@@ -158,7 +190,12 @@ def _seed_med_hop_voyage(db: Session) -> None:
             id="offer-leg-med-modea",
             offer_type=OfferType.voyage_leg,
             legal_mode=LegalMode.co_navigation,
+            catalog_kind="example",
             title="Co-navigation Lorient → Cádiz",
+            description=(
+                "Illustration of a co-navigation leg. The amount is not an expedition "
+                "tariff and not a copied listing."
+            ),
             origin_port_id="port-lorient",
             dest_port_id="port-cadiz",
             voyage_id=v.id,
@@ -208,7 +245,12 @@ def _seed_atlantic_hop_voyage(db: Session) -> None:
             id="offer-leg-atlantic-modeb",
             offer_type=OfferType.voyage_leg,
             legal_mode=LegalMode.commercial_charter,
+            catalog_kind="example",
             title="Commercial leg Las Palmas → La Palma",
+            description=(
+                "Illustration of a commercial leg. The amount and declarations are "
+                "samples, not a copied listing."
+            ),
             origin_port_id="port-las-palmas",
             dest_port_id="port-santa-cruz",
             voyage_id=v.id,
@@ -323,7 +365,15 @@ def _seed_sample_offers(db: Session) -> None:
             offer_type=otype,
             legal_mode=lmode,
             title=title,
-            description="Demo listing with estimated pricing, deposit and sample declarations.",
+            catalog_kind="example",
+            price_source={
+                "offer-bareboat-split": DEPOSIT_RANGE_SOURCE,
+                "offer-skippered-cannes": DEPOSIT_RANGE_SOURCE,
+                "offer-bareboat-helsinki": DEPOSIT_RANGE_SOURCE,
+            }.get(oid),
+            description=(
+                "Example listing. Amounts are illustrations, not a copied third-party advert."
+            ),
             origin_port_id=origin,
             dest_port_id=dest,
             voyage_id=cabin_voyage if otype == OfferType.cabin else None,
@@ -352,16 +402,20 @@ def _seed_sample_offers(db: Session) -> None:
     db.commit()
 
 
+def seed_catalogue(db: Session) -> None:
+    _seed_tariff(db)
+    _seed_ports(db)
+    _seed_berry_voyage(db)
+    _seed_atlantic_hop_voyage(db)
+    _seed_med_hop_voyage(db)
+    _seed_sample_offers(db)
+
+
 def seed_if_empty() -> None:
-    init_db()
+    prepare_storage()
     db = SessionLocal()
     try:
-        _seed_tariff(db)
-        _seed_ports(db)
-        _seed_berry_voyage(db)
-        _seed_atlantic_hop_voyage(db)
-        _seed_med_hop_voyage(db)
-        _seed_sample_offers(db)
+        seed_catalogue(db)
     finally:
         db.close()
 

@@ -60,19 +60,28 @@ def test_offers_expose_cents_without_changing_the_five_catalogue_combinations(cl
     }
 
     leg = client.get("/api/offers/offer-berry-leg-01").json()
-    assert type(leg["base_amount_cents"]) is int
-    assert leg["base_amount_cents"] / 100 == leg["base_amount_eur"]
-    assert leg["daily_cost_cap_per_person_cents"] == 4200
-    assert leg["daily_cost_cap_per_person_eur"] == 42
+    assert leg["catalog_kind"] == "expedition"
+    assert leg["price_on_request"] is True
+    assert leg["price_source"] is None
+    assert leg["base_amount_cents"] == 0
+    assert leg["base_amount_eur"] == 0
+    assert leg["daily_cost_cap_per_person_cents"] is None
+    assert "Leopard 46" in leg["description"]
     assert leg["zero_profit_acknowledged"] is True
     assert leg["skipper_equal_share"] is True
     assert leg["deposit_amount_cents"] is None
     assert leg["deposit_amount_eur"] is None
 
     bareboat = client.get("/api/offers/offer-bareboat-split").json()
+    assert bareboat["catalog_kind"] == "example"
+    assert "Click&Boat help (22 Apr 2022)" in bareboat["price_source"]
+    assert "docs/cahier-des-charges-mvp.md" in bareboat["price_source"]
     assert bareboat["deposit_amount_cents"] == 250000
     assert bareboat["deposit_amount_eur"] == 2500
     assert bareboat["daily_cost_cap_per_person_cents"] is None
+    sample_cabin = client.get("/api/offers/offer-cabin-caribbean").json()
+    assert sample_cabin["catalog_kind"] == "example"
+    assert sample_cabin["price_source"] is None
 
 
 def test_voyage_reads_expose_known_and_unknown_leg_schedules(client):

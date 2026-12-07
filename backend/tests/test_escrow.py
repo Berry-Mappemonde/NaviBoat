@@ -13,7 +13,7 @@ def test_escrow_departure_capture_flow(db_session):
     booking, escrow = create_booking_with_escrow(
         db_session,
         booking_id="bkg_test1",
-        offer_id="offer-berry-leg-01",
+        offer_id="offer-leg-med-modea",
         guest_name="Alice",
         capture_trigger=CaptureTrigger.leg_departure,
     )
@@ -34,7 +34,7 @@ def test_escrow_invalid_transition(db_session):
     booking, escrow = create_booking_with_escrow(
         db_session,
         booking_id="bkg_test2",
-        offer_id="offer-berry-leg-02",
+        offer_id="offer-leg-med-modea",
         guest_name="Bob",
     )
     with pytest.raises(EscrowTransitionError):

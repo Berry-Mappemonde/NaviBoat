@@ -56,7 +56,7 @@ mypy app
 python -m pytest
 ```
 
-The browser suite uses the production Vite build, a local FastAPI server with a separate migrated and seeded database, and the locally imported Blue Intelligence snapshot. Supply disposable `P3_CAPTAIN_*`, `P3_OWNER_*`, and `P3_REVIEWER_*` credentials for the existing publishing checks. The full suite starts from a fresh catalogue because the publishing checks add offers and the Mode A checkout settles a seeded departure. To rerun the P6 file alone on that database, set `P6_MODE_A_OFFER=offer-berry-leg-05` while that one-day fixture is unsettled. Cloud egress blocks the external raster tiles. The tests use the local API, route geometry, and vector layers.
+The browser suite uses the production Vite build, a local FastAPI server with a separate migrated and seeded database, and the locally imported Blue Intelligence snapshot. Supply disposable `P3_CAPTAIN_*`, `P3_OWNER_*`, and `P3_REVIEWER_*` credentials for the existing publishing checks. The full suite starts from a fresh catalogue because the publishing checks add offers and the Mode A checkout settles a seeded departure. To rerun the P6 file alone on that database, set `P6_MODE_A_OFFER=offer-leg-med-modea` while that one-day fixture is unsettled. Cloud egress blocks the external raster tiles. The tests use the local API, route geometry, and vector layers.
 
 ```sh
 cd frontend

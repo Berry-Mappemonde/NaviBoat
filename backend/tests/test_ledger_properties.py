@@ -33,7 +33,7 @@ PROPERTY_CHECKS = settings(
 )
 CHARTER = "offer-bareboat-split"
 CABIN = "offer-cabin-caribbean"
-MODE_A = "offer-berry-leg-03"
+MODE_A = "offer-leg-med-modea"
 START = date(2031, 5, 1)
 
 
@@ -316,7 +316,7 @@ def test_mode_a_cash_box_regularizes_multiple_guest_bookings(client, db_session)
     )
     assert receipt.status_code == 201, receipt.text
     assert first["escrow"]["deposit_amount_cents"] is None
-    assert first["pricing"]["base_amount_cents"] == 4200
+    assert first["pricing"]["base_amount_cents"] == 3800
     assert _post(client, booking_url + "/invoice", token=first["booking_token"]).status_code == 409
     for demo in (first, second):
         assert _progress(client, demo, "departure").json()["status"] == "capture_scheduled"

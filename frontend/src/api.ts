@@ -36,6 +36,10 @@ export interface Offer {
   deposit_amount_eur: number | null;
   deposit_amount_cents: number | null;
   is_active: boolean;
+  catalog_kind?: "expedition" | "example" | "publisher";
+  price_on_request?: boolean;
+  price_source?: string | null;
+  stage_leg_id?: string | null;
   vessel_id?: string | null;
   skipper_credential_id?: string | null;
   insurance_policy_id?: string | null;
@@ -73,6 +77,7 @@ export interface VoyageLeg {
   berths_total: number | null;
   berths_left: number | null;
   offer_id: string | null;
+  cabin_offer_id?: string | null;
 }
 
 interface RouteStatus {

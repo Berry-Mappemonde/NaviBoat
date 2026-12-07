@@ -124,7 +124,7 @@ test("search filters and independent Berry details work with URL history", async
   await page.goto("/");
   const list = page.getByRole("region", { name: "Explore offers" });
   const apply = page.getByRole("button", { name: "Apply filters" });
-  await expect(list.getByRole("button")).toHaveCount(16);
+  await expect(list.getByRole("button")).toHaveCount(38);
 
   await page.getByLabel("Offer type").selectOption("bareboat");
   const mode = page.getByLabel("Legal mode");
@@ -139,8 +139,9 @@ test("search filters and independent Berry details work with URL history", async
   const leg = page.getByRole("button", { name: /Leg 1 · La Rochelle/ });
   await leg.focus();
   await page.keyboard.press("Enter");
-  await expect(details(page).getByText("Daily cost cap per person")).toBeVisible();
-  await expect(details(page).getByText("€42.00", { exact: true })).toBeVisible();
+  await expect(details(page).getByTestId("price-on-request")).toHaveText("On request");
+  await expect(details(page).getByText("Daily cost cap per person")).toHaveCount(0);
+  await expect(details(page).getByText("€42.00", { exact: true })).toHaveCount(0);
   await expect(details(page).getByText("15 May 2027", { exact: true })).toBeVisible();
   await expect(details(page).getByText(/deposit|invoice/i)).toHaveCount(0);
   await expect(page).toHaveURL(/view=berry&offer=offer-berry-leg-01/);
@@ -158,7 +159,7 @@ test("search filters and independent Berry details work with URL history", async
   await page.goForward();
   await expect(page.getByRole("region", { name: "Berry-Mappemonde showcase" })).toBeVisible();
   await page.goForward();
-  await expect(details(page).getByText("Daily cost cap per person")).toBeVisible();
+  await expect(details(page).getByTestId("price-on-request")).toHaveText("On request");
 
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await page.getByRole("button", { name: "Clear filters" }).click();
@@ -186,7 +187,7 @@ test("search filters and independent Berry details work with URL history", async
   await expect(page.locator(".nb-port-cluster, .nb-port-marker").first()).toBeVisible();
   await evidence(page, "desktop-empty.png", info);
   await list.getByRole("button", { name: "Clear filters" }).click();
-  await expect(list.getByRole("button")).toHaveCount(16);
+  await expect(list.getByRole("button")).toHaveCount(38);
 });
 
 test("real Leaflet clusters count offers and handle coincident markers", async ({ page }) => {
@@ -360,7 +361,7 @@ test("empty results show a translated empty state with Clear filters and never p
   await page.getByTestId("lang-switch-fr").click();
   await expect(list.getByTestId("explore-empty")).toContainText("Aucune offre ne correspond à ces filtres.");
   await list.getByRole("button", { name: "Effacer les filtres" }).click();
-  await expect(list.locator(".offer-card")).toHaveCount(16);
+  await expect(list.locator(".offer-card")).toHaveCount(38);
   await expect(page).not.toHaveURL(/area=/);
 
   await page.route(/\/api\/offers(?:\?|$)/, route => route.fulfill({ json: [] }));
@@ -383,7 +384,7 @@ test("a cold start shows the waking notice after 4 s, and a failure offers Retry
   const banner = page.getByTestId("waking-banner");
   await expect(banner).toHaveText("Réveil du serveur NaviBoat… cela peut prendre jusqu'à une minute.", { timeout: 8_000 });
   expect(Date.now() - started).toBeGreaterThanOrEqual(3_900);
-  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16, { timeout: 10_000 });
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(38, { timeout: 10_000 });
   await expect(banner).toHaveCount(0);
 
   await page.route(offers, route => route.abort("connectionrefused"));
@@ -393,7 +394,7 @@ test("a cold start shows the waking notice after 4 s, and a failure offers Retry
   await expect(page.locator(".offer-card")).toHaveCount(0);
   await page.unroute(offers);
   await page.getByRole("button", { name: "Réessayer (offres)" }).click();
-  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(38);
 });
 
 test("an API that never answers times out after 90 s with a translated error and Retry", async ({ page }) => {
@@ -411,7 +412,7 @@ test("an API that never answers times out after 90 s with a translated error and
   await expect(page.locator(".offer-card")).toHaveCount(0);
   await page.unroute(offers);
   await page.getByRole("button", { name: "Retry offers" }).click();
-  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(38);
 });
 
 test("an unknown offer shows a translated not-found state with a way back", async ({ page }) => {
@@ -423,7 +424,7 @@ test("an unknown offer shows a translated not-found state with a way back", asyn
   await missing.getByRole("button", { name: "Retour à la liste des offres" }).click();
   await expect(page.getByTestId("offer-details")).toHaveCount(0);
   await expect(page).not.toHaveURL(/offer=/);
-  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(38);
 });
 
 for (const [size, viewport] of Object.entries(dimensions)) {
@@ -434,7 +435,7 @@ for (const [size, viewport] of Object.entries(dimensions)) {
       const writes: string[] = [];
       page.on("request", request => { if (request.method() !== "GET") writes.push(request.url()); });
       await page.goto("/?offer=offer-leg-med-modea");
-      await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+      await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(38);
       const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       const clipped = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("header button, .filters label, .filters button, .offer-details button")]
         .filter(element => element.offsetParent && element.scrollWidth > element.clientWidth + 1).map(element => element.textContent));

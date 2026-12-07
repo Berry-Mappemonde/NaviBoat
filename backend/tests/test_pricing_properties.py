@@ -86,7 +86,7 @@ def test_mode_a_voyage_leg_requires_cost_sharing_fields():
 
 
 def test_berth_overbooking_rejected(db_session):
-    leg = db_session.get(VoyageLeg, "leg-berry-01")
+    leg = db_session.get(VoyageLeg, "leg-med-hop-01")
     leg.berths_left = 1
     db_session.commit()
 
@@ -94,11 +94,11 @@ def test_berth_overbooking_rejected(db_session):
         create_booking_with_escrow(
             db_session,
             booking_id="bkg_overbook",
-            offer_id="offer-berry-leg-01",
+            offer_id="offer-leg-med-modea",
             guest_name="Over",
-            base_amount_eur=100.0,
+            base_amount_eur=10.0,
             berths_reserved=2,
         )
     db_session.rollback()
-    leg = db_session.get(VoyageLeg, "leg-berry-01")
+    leg = db_session.get(VoyageLeg, "leg-med-hop-01")
     assert leg.berths_left == 1

@@ -1,6 +1,6 @@
 # NaviBoat
 
-NaviBoat is a map-first marketplace for bareboat rentals, skippered charters, cabins and individual legs of multi-stop voyages. The Berry-Mappemonde showcase publishes the expedition’s official **38,747 nautical miles**, **15 May 2027** departure and **crew of six**. The displayed leg itinerary is a demonstration plan. Availability, participant costs, deposits, PSP fees and seeded compliance declarations are simulation data.
+NaviBoat is a map-first marketplace for bareboat rentals, skippered charters, cabins and individual legs of multi-stop voyages. The Berry-Mappemonde showcase publishes the expedition’s official **38,747 nautical miles**, **15 May 2027** departure and **crew of six** on a **Leopard 46**. Those 16 stages, dates and ports come from the NAVIGUIDE partner route. Crew berths and cabins on that route are real expedition offers with **no published tariff** (« sur demande » / on request). The other catalogue cards are labelled **Example**: their euro amounts are illustrations, and a deposit inside the published €1,000–€3,000 range cites Click&Boat help (22 Apr 2022) via [the MVP brief](docs/cahier-des-charges-mvp.md). PSP fees and the simulated payment flow stay demonstration data.
 
 ## Architecture
 
@@ -39,7 +39,7 @@ npm run dev
 
 Open [the marketplace](http://localhost:5173). For a built-app check, run `npm run build` and then `npm run preview -- --port 5173 --strictPort` in place of `npm run dev`.
 
-To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`, set `NAVIBOAT_DATABASE_URL`, and run `python -m alembic upgrade head` in `backend/` before starting the API. Use separate disposable databases for pytest and browser bookings. The PostgreSQL test fixtures truncate their database. [PostGIS CI](.github/workflows/ci-postgis.yml)
+To use PostgreSQL/PostGIS for local development, start `docker compose up -d db` and set `NAVIBOAT_DATABASE_URL`. When that URL is PostgreSQL, API startup runs Alembic to head before it serves. Use separate disposable databases for pytest and browser bookings. The PostgreSQL test fixtures truncate their database. [PostGIS CI](.github/workflows/ci-postgis.yml)
 
 ## How to test without an API key
 
@@ -51,11 +51,11 @@ To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`
    | Command | Site action |
    | --- | --- |
    | `Search Mode A voyage legs` or `Search Mode B bareboats` | Search the active catalogue and return offer IDs. |
-   | `Get offer offer-berry-leg-01` | Read the selected offer and its pricing basis. |
+   | `Get offer offer-berry-leg-01` | Read a real expedition crew berth. Its price is on request. |
    | `List voyage legs` and `Read port port-lorient` | Read the showcase and map context. |
-   | `Check compliance for offer-berry-leg-01` | Read the structural checks for that mode. |
-   | `Quote offer-berry-leg-01 for 1 seat` | Read the integer-cent quote. |
-   | `Reserve demo offer-berry-leg-01 for 1 seat` | Review and approve a simulated booking. |
+   | `Check compliance for offer-berry-leg-01` | Read the structural checks for that expedition berth. |
+   | `Quote offer-leg-med-modea for 1 seat` | Read the integer-cent quote of the labelled example Mode A leg. |
+   | `Reserve demo offer-leg-med-modea for 1 seat` | Review and approve a simulated booking of that example. |
    | `Reserve demo offer-bareboat-split from 2027-06-01 to 2027-06-03` | Review a simulated whole-boat rental for the selected dates. |
    | `Ask NAVIGUIDE for the published expedition summary` or `Ask Blue Intelligence for the Martinique zones` | Review the public question and approve contact with the named partner. Live answers require the corresponding partner deployment. |
    | `Ask https://unlisted.example/other about the route` | See the destination refused before contact. |
@@ -97,7 +97,7 @@ The public site stays the free static service at [https://naviboat.onrender.com]
 | Build | `pip install -r backend/requirements.txt` |
 | Start | `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
 | Health check | `/api/health` |
-| Database | Omit `NAVIBOAT_DATABASE_URL`. SQLite and the demo seed. Do not add Render Postgres. |
+| Database | Set `NAVIBOAT_DATABASE_URL` to a Postgres URL so offers and bookings survive a restart. Leave it unset only for a disposable SQLite demo. |
 
 Set these environment variables in the Render dashboard. Never put `OTARI_API_KEY`, `NAVIBOAT_AGENT_PROVIDER_KEY` or `NAVIBOAT_JWT_SECRET` in git, a log or a pull request.
 
@@ -113,7 +113,16 @@ Set these environment variables in the Render dashboard. Never put `OTARI_API_KE
 | `NAVIBOAT_AGENT_PROVIDER_MODEL` | `alibaba/qwen3.8-flash` |
 | `FORWARDED_ALLOW_IPS` | `*` so quotas use the visitor address Render appends, not the proxy address. |
 
-A free web service spins down after 15 minutes without traffic. The next request can take about a minute while it starts. Open `https://naviboat-api.onrender.com/api/health` before a demo. The workspace includes 750 free instance hours per month. The disk is ephemeral: the SQLite catalogue is seeded again on startup. Do not add a card to lift a limit.
+A free web service spins down after 15 minutes without traffic. The next request can take about a minute while it starts. Open `https://naviboat-api.onrender.com/api/health` before a demo. The workspace includes 750 free instance hours per month. Do not add a card to lift a limit.
+
+The free web service has no persistent disk. SQLite is wiped on spin-down or restart, and the next boot inserts the catalogue again. The seed only inserts a missing row: it does not rewrite a price, a title, a berth count or a booking that is already stored. That protection applies only while the database file still exists. To keep offers and reservations, set `NAVIBOAT_DATABASE_URL` in the Render dashboard (never in git). When the URL is PostgreSQL, startup runs Alembic before it seeds.
+
+Two free choices, neither of which this change creates or pays for:
+
+- **Render Postgres Free**, in the same account and region as the API. Use the internal database URL. It is the smallest dashboard step. The published free plan (checked 7 Dec 2026) is 1 GB, one database per workspace, and it expires 30 days after creation. A database created on 7 Dec 2026 becomes inaccessible around 6 Jan 2027, before the 11 Jan 2027 submission and the judging window through 18 Jan 2027. There is a 14-day grace to upgrade; after that the data is deleted. This plan has no backups.
+- **Neon or Supabase free Postgres**, if the catalogue must still be there after those 30 days. Paste that provider’s TLS connection URL (`sslmode=require` is kept). The API rewrites `postgres://` and `postgresql://` to the `postgresql+psycopg` driver.
+
+An already-populated SQLite database that still has the old priced Berry rows will keep those rows, because the seed does not overwrite them. The live free service loses that file on restart, so the next boot is a fresh catalogue: 16 crew berths and 16 cabins on request, plus the six labelled examples.
 
 The production frontend build calls `https://naviboat-api.onrender.com` unless `VITE_NAVIBOAT_API_ORIGIN` is set. Local `npm run dev` keeps relative `/api` and the Vite proxy. After this change is on `main`, let the static site rebuild so the manifest and scripts use the API origin.
 

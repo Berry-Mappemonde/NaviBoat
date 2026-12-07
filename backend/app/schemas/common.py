@@ -117,6 +117,10 @@ class OfferOut(BaseModel):
     deposit_amount_eur: float | None
     deposit_amount_cents: int | None
     is_active: bool
+    catalog_kind: Literal["expedition", "example", "publisher"] = "publisher"
+    price_on_request: bool = False
+    price_source: str | None = None
+    stage_leg_id: str | None = None
     vessel_id: str | None
     skipper_credential_id: str | None
     insurance_policy_id: str | None
@@ -169,6 +173,7 @@ class VoyageLegOut(BaseModel):
     departure_at: datetime | None = None
     arrival_eta: datetime | None = None
     offer_id: str | None = None
+    cabin_offer_id: str | None = None
     source_distance_nm: int | None = None
     route: LegLineString | None = None
 

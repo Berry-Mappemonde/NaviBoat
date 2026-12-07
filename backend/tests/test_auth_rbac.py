@@ -180,7 +180,7 @@ def test_public_booking_still_unauthenticated(client):
         "/api/bookings",
         headers={"Idempotency-Key": "public-booking"},
         json={
-            "offer_id": "offer-berry-leg-03",
+            "offer_id": "offer-leg-med-modea",
             "guest_name": "Anonymous",
             "capture_trigger": "leg_departure",
         },

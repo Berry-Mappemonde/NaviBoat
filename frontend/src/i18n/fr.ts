@@ -98,6 +98,11 @@ export const fr: Messages = {
 
   "details.region": "Détail de l’offre",
   "details.close": "Fermer le détail",
+  "badge.example": "Exemple",
+  "price.onRequest": "Sur demande",
+  "details.expeditionNote": "Annonce de l’expédition. Les dates et les ports viennent de la route NAVIGUIDE. Aucun montant de participation n’est publié.",
+  "berry.boat": "Bateau de l’expédition · Leopard 46",
+  "berry.cabinOnStage": "Cabine sur cette étape",
   "details.demoListing": "Annonce de démonstration · prix estimés et déclarations d’exemple.",
   "details.inactive": "Cette offre est inactive.",
   "details.product.bareboat": "Location du bateau entier. Aucun skipper n’est fourni avec cette offre.",

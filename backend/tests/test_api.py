@@ -62,7 +62,7 @@ def test_create_booking(client):
         "/api/bookings",
         headers={"Idempotency-Key": uuid4().hex},
         json={
-            "offer_id": "offer-berry-leg-03",
+            "offer_id": "offer-leg-med-modea",
             "guest_name": "Clément",
             "capture_trigger": "leg_departure",
         },
