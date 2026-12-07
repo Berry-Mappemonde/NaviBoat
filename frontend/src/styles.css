@@ -669,6 +669,7 @@ button.secondary {
   display: flex;
   flex-wrap: wrap;
   gap: 0.55rem;
+  width: min(280px, calc(100% - 1.5rem));
   margin: 0;
   padding: 0.35rem 0.65rem 0.5rem;
   font-size: 0.8rem;
@@ -689,6 +690,14 @@ button.secondary {
 
 .map-layer-mpas input { accent-color: #70df9f; }
 .map-layer-eezs input { accent-color: #70afe9; }
+
+.map-layer-credit {
+  overflow-wrap: anywhere;
+}
+
+.map-layer-credit a {
+  color: #9fd7c4;
+}
 
 .map-layers p {
   flex-basis: 100%;

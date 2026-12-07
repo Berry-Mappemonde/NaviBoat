@@ -17,8 +17,17 @@ from app.database import get_db
 from app.models.geo import Eez, Mpa, PortEez, PortMpa
 from app.models.port import Port
 from app.schemas.common import PortOut
-from app.schemas.geo import AreaContext, PortCluster, PortContext, ViewportPort, ViewportPorts
+from app.schemas.geo import (
+    AreaContext,
+    MpaCatalog,
+    PortCluster,
+    PortContext,
+    ViewportPort,
+    ViewportPorts,
+)
 from app.services.eez_snapshot import SOURCE_VERSION, Zone, eezs_at
+from app.services.mpa_snapshot import MpaArea, mpas_at
+from app.services.mpa_snapshot import catalog as mpa_catalog
 from app.services.vector_tiles import sqlite_layer_tile
 
 router = APIRouter(prefix="/geo", tags=["geo"])
@@ -172,6 +181,31 @@ def _area_context(area: Mpa | Eez) -> AreaContext:
         source_version=area.source_version,
         sovereignty=sovereignty if isinstance(sovereignty, str) else None,
         jurisdiction=jurisdiction if isinstance(jurisdiction, str) else None,
+        source=area.source if isinstance(area, Mpa) else None,
+        contour_withheld=area.contour_withheld if isinstance(area, Mpa) else False,
+    )
+
+
+def _mpa_area(area: MpaArea) -> AreaContext:
+    return AreaContext(
+        id=area.id,
+        name=area.name,
+        source_id=area.source_id,
+        source_version=area.source_version,
+        sovereignty=area.country,
+        jurisdiction=area.designation,
+        source=area.source,
+        contour_withheld=area.contour_withheld,
+    )
+
+
+def _catalog_out() -> MpaCatalog:
+    counts = mpa_catalog()
+    return MpaCatalog(
+        protectedseas=counts.protectedseas,
+        protectedseas_without_contour=counts.protectedseas_without_contour,
+        unesco=counts.unesco,
+        natura2000=counts.natura2000,
     )
 
 
@@ -201,12 +235,19 @@ def port_context(port_id: str, db: Session = Depends(get_db)) -> PortContext:
     port = db.get(Port, port_id)
     if port is None:
         raise HTTPException(404, "Port not found")
-    mpas = db.scalars(
-        select(Mpa)
-        .join(PortMpa)
-        .where(PortMpa.port_id == port_id, Mpa.is_public.is_(True))
-        .order_by(Mpa.name, Mpa.id)
-    )
+    public_mpas = db.scalar(select(Mpa.id).where(Mpa.is_public.is_(True)).limit(1))
+    if db.get_bind().dialect.name != "postgresql" and public_mpas is None:
+        mpa_context = [
+            _mpa_area(area) for area in mpas_at(port.longitude, port.latitude, region=port.region)
+        ]
+    else:
+        mpas = db.scalars(
+            select(Mpa)
+            .join(PortMpa)
+            .where(PortMpa.port_id == port_id, Mpa.is_public.is_(True))
+            .order_by(Mpa.name, Mpa.id)
+        )
+        mpa_context = [_area_context(area) for area in mpas]
     # Ingested rows keep the tested catalogue. The free SQLite demo has none,
     # so the harbor is matched against the simplified Marine Regions snapshot.
     if db.get_bind().dialect.name != "postgresql" and db.scalar(select(Eez.id).limit(1)) is None:
@@ -218,8 +259,9 @@ def port_context(port_id: str, db: Session = Depends(get_db)) -> PortContext:
         eez_context = [_area_context(area) for area in eez_rows]
     return PortContext(
         port=PortOut.model_validate(port),
-        mpas=[_area_context(area) for area in mpas],
+        mpas=mpa_context,
         eezs=eez_context,
+        mpa_catalog=_catalog_out(),
     )
 
 
@@ -237,7 +279,10 @@ def vector_tile(
     if db.get_bind().dialect.name != "postgresql":
         return _mvt_response(sqlite_layer_tile(db, layer, z, x, y), if_none_match)
 
-    public_filter = "AND areas.is_public" if layer == "mpas" else ""
+    public_filter = "AND areas.is_public AND areas.geom IS NOT NULL" if layer == "mpas" else ""
+    columns = "areas.id, areas.name, areas.source_id"
+    if layer == "mpas":
+        columns += ", areas.source"
     data = db.execute(
         text(f"""
             WITH bounds AS (
@@ -247,7 +292,7 @@ def vector_tile(
                            ST_TileEnvelope(0, 0, 0)
                        ), 4326) AS search
             ), encoded AS MATERIALIZED (
-                SELECT areas.id, areas.name, areas.source_id,
+                SELECT {columns},
                        ST_AsMVTGeom(ST_Transform(areas.geom, 3857), bounds.tile, 4096, 64) AS geom
                 FROM {layer} AS areas CROSS JOIN bounds
                 WHERE areas.geom && bounds.search {public_filter}

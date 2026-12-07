@@ -261,12 +261,22 @@ interface AreaContext {
   source_version: string;
   sovereignty: string | null;
   jurisdiction: string | null;
+  source?: string | null;
+  contour_withheld?: boolean;
+}
+
+export interface MpaCatalog {
+  protectedseas: number;
+  protectedseas_without_contour: number;
+  unesco: number;
+  natura2000: number;
 }
 
 export interface PortContext {
   port: Port;
   mpas: AreaContext[];
   eezs: AreaContext[];
+  mpa_catalog?: MpaCatalog;
 }
 
 export function fetchPortContext(id: string, signal?: AbortSignal) {
