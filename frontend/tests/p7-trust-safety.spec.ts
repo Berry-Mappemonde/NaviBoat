@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
+import { guardLiveApi } from "./live-guard";
 
 const run = process.env.P7_FIXTURE_RUN;
 const hostPassword = process.env.P7_HOST_PASSWORD;
 const pixel = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jE2EAAAAASUVORK5CYII=", "base64",
 );
+
+const guardContext = guardLiveApi();
 
 test.beforeEach(async ({ page }) => {
   test.skip(!run || !hostPassword, "Seed the disposable P7 browser database and set the P7 fixture variables.");
@@ -42,6 +45,7 @@ async function book(details: Locator, page: Page, dates?: [string, string]) {
   const posted = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/bookings" && response.request().method() === "POST");
   await checkout.getByRole("button", { name: "Submit simulated booking" }).click();
+  await page.getByRole("dialog", { name: "Confirm simulated booking" }).getByRole("button", { name: "Confirm" }).click();
   const response = await posted;
   expect(response.ok(), await response.text()).toBeTruthy();
   const booking = await response.json();
@@ -51,6 +55,7 @@ async function book(details: Locator, page: Page, dates?: [string, string]) {
 
 async function hostPage(browser: Browser) {
   const host = await browser.newPage({ baseURL: process.env.P2_BASE_URL || "http://127.0.0.1:5173" });
+  await guardContext(host.context());
   if (process.env.P2_UNAVAILABLE_TILES === "1") {
     await host.route(/https:\/\/(?:[abc]\.)?tile\.openstreetmap\.org\//, route => route.abort());
   }

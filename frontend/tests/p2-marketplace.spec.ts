@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { guardLiveApi } from "./live-guard";
 
 const dimensions = {
   desktop: { width: 1440, height: 900 },
@@ -18,6 +19,8 @@ async function evidence(page: Page, name: string, info: TestInfo) {
   await page.screenshot({ path, fullPage: true, animations: "disabled" });
   await info.attach(name, { path, contentType: "image/png" });
 }
+
+guardLiveApi();
 
 test.beforeEach(async ({ page }) => {
   if (process.env.P2_UNAVAILABLE_TILES === "1") {
@@ -182,7 +185,7 @@ test("search filters and independent Berry details work with URL history", async
   await expect(list.getByText("No offers match these filters.")).toBeVisible();
   await expect(page.locator(".nb-port-cluster, .nb-port-marker").first()).toBeVisible();
   await evidence(page, "desktop-empty.png", info);
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await list.getByRole("button", { name: "Clear filters" }).click();
   await expect(list.getByRole("button")).toHaveCount(16);
 });
 
@@ -253,3 +256,204 @@ test("renders real 404 and recovers from browser network failure", async ({ page
   await expect(details(page).getByText("Berths left")).toBeVisible();
   await expect(details(page).getByRole("region", { name: "Price breakdown" })).toBeVisible();
 });
+
+const nbsp = (text: string | null) => (text ?? "").replace(/[\u00a0\u202f]/g, " ");
+
+async function apiOffers(page: Page, query = "") {
+  const response = await page.request.get(`/api/offers${query}`);
+  return (await response.json()) as { id: string; title: string }[];
+}
+
+test("EN by default, then FR for the explore path, persisted across reloads and kept state", async ({ page }) => {
+  await page.setViewportSize(dimensions.desktop);
+  await page.goto("/");
+  const list = page.getByTestId("explore-offers");
+  const titles = (await apiOffers(page)).map(offer => offer.title).sort();
+  await expect(list.locator(".offer-card")).toHaveCount(titles.length);
+  expect(titles).toHaveLength(16);
+  expect((await list.locator(".card-title").allTextContents()).sort()).toEqual(titles);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("group", { name: "Language" })).toBeVisible();
+  await expect(page.getByTestId("lang-switch-en")).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByLabel("Offer type").selectOption("voyage_leg");
+  await page.getByLabel("Legal mode").selectOption("co_navigation");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await list.getByRole("button", { name: /Co-navigation Lorient → Cádiz/ }).click();
+  await page.getByTestId("lang-switch-fr").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page).toHaveURL(/type=voyage_leg&mode=co_navigation.*offer=offer-leg-med-modea|offer=offer-leg-med-modea.*type=voyage_leg/);
+  await expect(page.getByLabel("Type d’offre")).toHaveValue("voyage_leg");
+  await expect(page.getByLabel("Mode juridique")).toHaveValue("co_navigation");
+  await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByRole("button", { name: "Explorer" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Appliquer les filtres" })).toBeVisible();
+  const detail = page.getByTestId("offer-details");
+  await expect(detail.getByTestId("offer-details-title")).toHaveText("Co-navigation Lorient → Cádiz");
+  await expect(detail.locator("p.meta").first()).toContainText("Étape de voyage");
+  await expect(detail.getByTestId("legal-mode-notice")).toContainText("zéro profit");
+  await expect(detail.getByRole("region", { name: "Détail du prix" })).toBeVisible();
+  expect(nbsp(await detail.getByTestId("price-total").textContent())).toMatch(/^\d{1,3}(?: \d{3})*,\d{2} €$/);
+  await expect(list.getByTestId("explore-count")).toHaveText(/^\d+ offres?$/);
+  const leg = await (await page.request.get("/api/offers/offer-leg-med-modea")).json();
+  expect(await detail.textContent()).toContain(leg.title);
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page.getByTestId("lang-switch-fr")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("offer-details-title")).toHaveText("Co-navigation Lorient → Cádiz");
+  await page.getByTestId("lang-switch-en").click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("button", { name: "Apply filters" })).toBeVisible();
+});
+
+test("FR offer details use French formatting and keep API content verbatim", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("naviboat.locale", "fr"));
+  await page.setViewportSize(dimensions.desktop);
+  await page.goto("/?offer=offer-bareboat-split");
+  const detail = page.getByTestId("offer-details");
+  const offer = await (await page.request.get("/api/offers/offer-bareboat-split")).json();
+  await expect(detail.getByTestId("offer-details-title")).toHaveText(offer.title);
+  await expect(detail.getByText("Mode B · Location commerciale").first()).toBeVisible();
+  await expect(detail.locator("p.meta").first()).toContainText("Location coque nue");
+  await expect(detail.getByText("Caution hors total estimé")).toBeVisible();
+  expect(nbsp(await detail.textContent())).toContain("2 500,00 €");
+  expect(nbsp(await detail.getByTestId("price-total").textContent())).toBe("916,07 €");
+  for (const english of ["Price breakdown", "Offer amount", "Open booking simulation", "Close details", "Home port"]) {
+    await expect(page.getByText(english, { exact: true })).toHaveCount(0);
+  }
+});
+
+test("filters reflect the API and the URL, and browser back restores them", async ({ page }) => {
+  await page.setViewportSize(dimensions.desktop);
+  await page.goto("/");
+  const list = page.getByTestId("explore-offers");
+  await page.getByLabel("Offer type").selectOption("voyage_leg");
+  await page.getByLabel("Legal mode").selectOption("co_navigation");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/type=voyage_leg&mode=co_navigation/);
+  const legs = await apiOffers(page, "?offer_type=voyage_leg&legal_mode=co_navigation");
+  await expect(list.locator(".offer-card")).toHaveCount(legs.length);
+  await page.getByLabel("Area", { exact: true }).fill("Split");
+  await page.getByLabel("Offer type").selectOption("");
+  await page.getByLabel("Legal mode").selectOption("");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/area=Split/);
+  await expect(list.locator(".offer-card")).toHaveCount(1);
+  await expect(list.locator(".card-title")).toHaveText("42′ Catamaran — Split bareboat");
+  await page.goBack();
+  await expect(page).toHaveURL(/type=voyage_leg&mode=co_navigation/);
+  await expect(list.locator(".offer-card")).toHaveCount(legs.length);
+  await expect(page.getByLabel("Offer type")).toHaveValue("voyage_leg");
+});
+
+test("empty results show a translated empty state with Clear filters and never placeholder offers", async ({ page }) => {
+  await page.setViewportSize(dimensions.desktop);
+  await page.goto("/?area=Zzzz");
+  const list = page.getByTestId("explore-offers");
+  await expect(list.getByTestId("explore-empty")).toContainText("No offers match these filters.");
+  await expect(list.locator(".offer-card")).toHaveCount(0);
+  await page.getByTestId("lang-switch-fr").click();
+  await expect(list.getByTestId("explore-empty")).toContainText("Aucune offre ne correspond à ces filtres.");
+  await list.getByRole("button", { name: "Effacer les filtres" }).click();
+  await expect(list.locator(".offer-card")).toHaveCount(16);
+  await expect(page).not.toHaveURL(/area=/);
+
+  await page.route(/\/api\/offers(?:\?|$)/, route => route.fulfill({ json: [] }));
+  await page.reload();
+  await expect(list.getByTestId("explore-empty")).toContainText("Aucune offre ne correspond à ces filtres.");
+  await expect(page.locator(".offer-card")).toHaveCount(0);
+  await expect(page.locator(".offer-cluster, .leaflet-marker-icon[title]")).toHaveCount(0);
+});
+
+test("a cold start shows the waking notice after 4 s, and a failure offers Retry with zero cards", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("naviboat.locale", "fr"));
+  await page.setViewportSize(dimensions.desktop);
+  const offers = /\/api\/offers(?:\?|$)/;
+  await page.route(offers, async route => {
+    await new Promise(resolve => setTimeout(resolve, 6_000));
+    await route.continue();
+  }, { times: 1 });
+  const started = Date.now();
+  await page.goto("/");
+  const banner = page.getByTestId("waking-banner");
+  await expect(banner).toHaveText("Réveil du serveur NaviBoat… cela peut prendre jusqu'à une minute.", { timeout: 8_000 });
+  expect(Date.now() - started).toBeGreaterThanOrEqual(3_900);
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16, { timeout: 10_000 });
+  await expect(banner).toHaveCount(0);
+
+  await page.route(offers, route => route.abort("connectionrefused"));
+  await page.reload();
+  const alert = page.getByRole("alert").filter({ hasText: "Impossible de joindre le serveur NaviBoat" });
+  await expect(alert).toBeVisible();
+  await expect(page.locator(".offer-card")).toHaveCount(0);
+  await page.unroute(offers);
+  await page.getByRole("button", { name: "Réessayer (offres)" }).click();
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+});
+
+test("an API that never answers times out after 90 s with a translated error and Retry", async ({ page }) => {
+  await page.setViewportSize(dimensions.desktop);
+  await page.clock.install();
+  const offers = /\/api\/offers(?:\?|$)/;
+  await page.route(offers, () => {}, { times: 1 });
+  await page.goto("/");
+  await page.clock.fastForward(5_000);
+  await expect(page.getByTestId("waking-banner")).toBeVisible();
+  await page.clock.fastForward(86_000);
+  await expect(page.getByRole("alert").filter({ hasText: "did not answer within 90 seconds" })).toBeVisible();
+  await expect(page.locator(".offer-card")).toHaveCount(0);
+  await page.unroute(offers);
+  await page.getByRole("button", { name: "Retry offers" }).click();
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+});
+
+test("an unknown offer shows a translated not-found state with a way back", async ({ page }) => {
+  await page.setViewportSize(dimensions.desktop);
+  await page.goto("/?offer=offer-does-not-exist");
+  await page.getByTestId("lang-switch-fr").click();
+  const missing = page.getByTestId("offer-not-found");
+  await expect(missing.getByRole("alert")).toHaveText("Cette offre est introuvable (HTTP 404). Elle a peut-être été retirée.");
+  await missing.getByRole("button", { name: "Retour à la liste des offres" }).click();
+  await expect(page.getByTestId("offer-details")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/offer=/);
+  await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+});
+
+for (const [size, viewport] of Object.entries(dimensions)) {
+  for (const locale of ["en", "fr"] as const) {
+    test(`${size} ${locale}: explore, details and the booking dialog fit without overflow`, async ({ page }, info) => {
+      await page.addInitScript(value => localStorage.setItem("naviboat.locale", value), locale);
+      await page.setViewportSize(viewport);
+      const writes: string[] = [];
+      page.on("request", request => { if (request.method() !== "GET") writes.push(request.url()); });
+      await page.goto("/?offer=offer-leg-med-modea");
+      await expect(page.getByTestId("explore-offers").locator(".offer-card")).toHaveCount(16);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      const clipped = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("header button, .filters label, .filters button, .offer-details button")]
+        .filter(element => element.offsetParent && element.scrollWidth > element.clientWidth + 1).map(element => element.textContent));
+      expect(await overflow()).toBe(0);
+      expect(await clipped()).toEqual([]);
+      const detail = page.getByTestId("offer-details");
+      await detail.getByTestId("open-checkout-button").click();
+      await detail.getByTestId("checkout-guest-name").fill("Responsive guest");
+      await expect(detail.getByTestId("checkout-submit")).toBeEnabled();
+      await detail.getByTestId("checkout-submit").click();
+      const dialog = page.locator("dialog[open]");
+      await expect(dialog.getByTestId("confirm-dialog")).toBeVisible();
+      const box = await dialog.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+      await evidence(page, `${size}-${locale}-confirm-dialog.png`, info);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      expect(await overflow()).toBe(0);
+      expect(await clipped()).toEqual([]);
+      await evidence(page, `${size}-${locale}-checkout.png`, info);
+      expect(writes).toEqual([]);
+    });
+  }
+}

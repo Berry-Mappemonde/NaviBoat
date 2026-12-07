@@ -173,6 +173,7 @@ export const fr: Messages = {
   "checkout.submit": "Envoyer la réservation simulée",
   "checkout.noBerths": "Aucune couchette n’est réservable pour cette offre.",
   "checkout.signInHint": "Connectez-vous avant de réserver pour utiliser les messages, les états des lieux, les avis et la signature du contrat.",
+  "checkout.signInHintModeA": "Connectez-vous avant de réserver pour utiliser les messages, les états des lieux et les avis.",
   "checkout.conflict": "Ces dates ou couchettes ne sont plus disponibles.",
   "checkout.failed": "La simulation n’a pas pu aboutir.",
   "checkout.refresh": "Actualiser la réservation",
@@ -268,6 +269,8 @@ export const fr: Messages = {
   "bookingStatus.confirmed": "Confirmée",
   "bookingStatus.cancelled": "Annulée",
   "bookingStatus.completed": "Terminée",
+  "bookingStatus.voided": "Annulée",
+  "bookingStatus.refunded": "Remboursée",
 
   "participant.region": "Vos réservations",
   "participant.loading": "Chargement des réservations…",

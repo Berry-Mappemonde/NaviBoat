@@ -291,7 +291,7 @@ export function CheckoutPanel({ offer, leg, token, onMessage }: {
             onMessage={onMessage} onWeather={refresh} dataVersion={`${view.booking.status}:${status}`} /> :
             <>
               {commercial && <GuestContractPreview bookingId={view.booking.id} bookingToken={receipt.booking_token} />}
-              <p className="meta">{t("checkout.signInHint")}</p>
+              <p className="meta">{t(commercial ? "checkout.signInHint" : "checkout.signInHintModeA")}</p>
             </>}
         </>
       ) : hasInventory ? (

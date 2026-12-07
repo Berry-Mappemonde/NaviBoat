@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { guardLiveApi } from "./live-guard";
 
 type Message = { role: string; name?: string; content: string };
 type ModelCall = { messages: Message[]; tools?: { function: { name: string } }[]; model: string };
@@ -71,6 +72,9 @@ async function partnerFixture(page: Page, host: string, name: string, fault?: "i
   });
   return requests;
 }
+
+// public/agent-runtime.js hard-codes the live publisher route; serve it from the local API copy.
+guardLiveApi({ serveFromLocal: true });
 
 test.beforeEach(async ({ page }) => {
   await page.route(/https:\/\/.*\.(?:tile\.openstreetmap\.org|basemaps\.cartocdn\.com)\//,

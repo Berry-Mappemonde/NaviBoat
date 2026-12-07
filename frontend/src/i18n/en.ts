@@ -171,6 +171,7 @@ export const en = {
   "checkout.submit": "Submit simulated booking",
   "checkout.noBerths": "There are no bookable berths for this offer.",
   "checkout.signInHint": "Sign in before booking to use messages, condition reports, reviews, and contract signatures.",
+  "checkout.signInHintModeA": "Sign in before booking to use messages, condition reports and reviews.",
   "checkout.conflict": "These dates or berths are no longer available.",
   "checkout.failed": "The simulation could not complete.",
   "checkout.refresh": "Refresh booking",
@@ -266,6 +267,8 @@ export const en = {
   "bookingStatus.confirmed": "Confirmed",
   "bookingStatus.cancelled": "Cancelled",
   "bookingStatus.completed": "Completed",
+  "bookingStatus.voided": "Voided",
+  "bookingStatus.refunded": "Refunded",
 
   "participant.region": "Your bookings",
   "participant.loading": "Loading bookings…",
