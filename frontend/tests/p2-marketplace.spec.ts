@@ -363,7 +363,7 @@ test("empty results show a translated empty state with Clear filters and never p
   await page.reload();
   await expect(list.getByTestId("explore-empty")).toContainText("Aucune offre ne correspond à ces filtres.");
   await expect(page.locator(".offer-card")).toHaveCount(0);
-  await expect(page.locator(".offer-cluster, .leaflet-marker-icon[title]")).toHaveCount(0);
+  await expect(page.locator(".offer-cluster, .leaflet-marker-icon[alt^='Offer:'], .leaflet-marker-icon[alt^='Offre :']")).toHaveCount(0);
 });
 
 test("a cold start shows the waking notice after 4 s, and a failure offers Retry with zero cards", async ({ page }) => {
