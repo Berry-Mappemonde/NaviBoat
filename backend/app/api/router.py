@@ -7,6 +7,7 @@ from app.api.routes import (
     bookings,
     compliance,
     documents,
+    expedition_gear,
     fleet,
     geo,
     health,
@@ -35,3 +36,4 @@ api_router.include_router(messages.router)
 api_router.include_router(fleet.router)
 api_router.include_router(documents.router)
 api_router.include_router(compliance.router)
+api_router.include_router(expedition_gear.router)

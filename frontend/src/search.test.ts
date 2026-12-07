@@ -80,5 +80,8 @@ describe("filter validation and navigation state", () => {
       view: "explore", offerId: null, legId: null, filters: emptyFilters,
     });
     expect(readLocation("?type=cabin&mode=co_navigation").filters).toMatchObject({ type: "cabin", mode: "" });
+    const equipment = readLocation("?view=equipment");
+    expect(equipment.view).toBe("equipment");
+    expect(readLocation(writeLocation(equipment))).toEqual(equipment);
   });
 });

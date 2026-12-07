@@ -38,3 +38,12 @@ services:
         sync: false
       - key: NAVIBOAT_AGENT_PROVIDER_KEY
         sync: false
+      # Backend only. Do not put this value in the client, the repo, or a log.
+      - key: CHANNEL3_API_KEY
+        sync: false
+      - key: PAYPAL_ENV
+        value: sandbox
+      - key: PAYPAL_CLIENT_ID
+        sync: false
+      - key: PAYPAL_CLIENT_SECRET
+        sync: false

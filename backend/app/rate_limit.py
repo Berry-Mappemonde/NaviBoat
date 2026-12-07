@@ -8,7 +8,14 @@ from app.client_ip import client_address
 from app.config import settings
 from app.publisher_quota import quota_response
 
-PUBLIC_READ_PREFIXES = ("/api/offers", "/api/ports", "/api/geo", "/api/voyages", "/api/pricing")
+PUBLIC_READ_PREFIXES = (
+    "/api/offers",
+    "/api/ports",
+    "/api/geo",
+    "/api/voyages",
+    "/api/pricing",
+    "/api/expedition",
+)
 AGENT_PATHS = {"/api/agent/llm", "/api/agent/llm/chat/completions"}
 
 
