@@ -432,10 +432,10 @@ export const mayReview = (user: AccountUser) => ["ops_compliance", "admin"].incl
 
 async function apiFailure(response: Response): Promise<never> {
   const body: { detail?: unknown } | null = await response.json().catch(() => null);
-  if (typeof body?.detail === "string") throw new ApiError(response.status, body.detail);
+  if (typeof body?.detail === "string") throw new ApiError(response.status, body.detail, body.detail);
   if (Array.isArray(body?.detail)) {
     const messages = body.detail.map((item: { msg?: string }) => item.msg).filter(Boolean);
-    if (messages.length) throw new ApiError(response.status, messages.join(". "));
+    if (messages.length) throw new ApiError(response.status, messages.join(". "), messages.join(". "));
   }
   throw new ApiError(response.status, `Request failed (HTTP ${response.status}).`);
 }

@@ -1,14 +1,27 @@
 import { createContext, useContext } from "react";
 import { ApiError, NetworkError } from "../api";
 import { formatCents, formatCount, formatDate, formatDateTime, type Locale } from "../format";
-import { en, type MessageKey } from "./en";
+import { en, type MessageKey as DictionaryKey } from "./en";
 import { fr } from "./fr";
+import { enPhrases, frPhrases, type Phrase } from "./phrases";
 
-export type { Locale, MessageKey };
+export type MessageKey = DictionaryKey | Phrase;
+export type { Locale, Phrase };
 export type Params = Record<string, string | number>;
 type PluralBase = "explore.count" | "map.zoomPorts";
 
-export const dictionaries = { en, fr } as const;
+export const dictionaries: Record<Locale, Record<MessageKey, string>> = {
+  en: { ...en, ...enPhrases },
+  fr: { ...fr, ...frPhrases },
+};
+
+export function isMessageKey(value: string): value is MessageKey {
+  return Object.prototype.hasOwnProperty.call(dictionaries.en, value);
+}
+
+export function currentLocale(): Locale {
+  return typeof document !== "undefined" && document.documentElement.lang === "fr" ? "fr" : "en";
+}
 export const locales: readonly Locale[] = ["en", "fr"];
 export const localeStorageKey = "naviboat.locale";
 

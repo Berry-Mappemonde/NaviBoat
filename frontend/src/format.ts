@@ -66,19 +66,19 @@ export function formatCount(value: number | null, locale: Locale = "en") {
   return value == null ? unknownLabel(locale) : value.toLocaleString(intlLocales[locale].count);
 }
 
-export const credentialLabels: Record<CredentialType, string> = {
+export const credentialLabels = {
   capitaine_200: "Capitaine 200",
   bacpn: "BACPN",
   titre_etranger: "Recognized foreign title",
-};
+} as const satisfies Record<CredentialType, string>;
 
-export const evidenceLabels: Record<EvidenceKind, string> = {
+export const evidenceLabels = {
   vessel_nuc: "Vessel NUC",
   skipper_license: "Skipper licence",
   passenger_liability: "Passenger liability insurance",
   identity: "Identity",
   nautical_cv: "Nautical CV",
-};
+} as const satisfies Record<EvidenceKind, string>;
 
 export function validPreview(price: PriceBreakdown, offer: Pick<Offer, "base_amount_cents" | "currency">) {
   const { base_amount_cents: base, psp_fee_cents: psp, naviboat_fee_cents: navi,
