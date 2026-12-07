@@ -861,6 +861,7 @@ button.secondary {
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem;
+  margin-bottom: 0.9rem;
 }
 
 .p7-dialog-header h2 { margin: 0; }
@@ -880,8 +881,9 @@ button.secondary {
 .p7-card summary, .p7-records summary { cursor: pointer; }
 .p7-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .p7-checklist { display: grid; gap: 0.45rem; padding: 0.7rem; border: 1px solid #547889; }
-.p7-checklist label, .work-form .p7-checkline { display: flex; gap: 0.5rem; align-items: center; }
-.p7-checklist input[type="checkbox"], .p7-checkline input[type="checkbox"] { width: auto; margin: 0; }
+.p7-checklist label, .p7-checkline { display: flex; flex-direction: row; gap: 0.5rem; align-items: center; text-align: left; }
+.p7-checklist input[type="checkbox"], .p7-checkline input[type="checkbox"],
+.work-form .work-check input[type="checkbox"] { flex: 0 0 auto; width: auto; margin: 0; }
 .p7-condition-photo { display: block; max-width: 100%; max-height: 18rem; margin-top: 0.45rem; object-fit: contain; }
 .p7-progress { display: grid; gap: 0.25rem; }
 .p7-progress progress { width: 100%; }
@@ -947,3 +949,95 @@ button.secondary {
 }
 
 .agent-panel [role="alert"] { color: #ffc4aa; }
+
+.lang-switch {
+  display: inline-flex;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.lang-switch button {
+  border: 0;
+  border-radius: 0;
+  padding: 0.4rem 0.7rem;
+  min-width: 2.75rem;
+  letter-spacing: 0.04em;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.lang-switch button.secondary { border: 0; }
+
+.waking-banner {
+  margin: 0;
+  padding: 0.55rem 1.25rem;
+  background: #1b3950;
+  border-bottom: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.empty-state {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  padding: 1rem;
+  margin-bottom: 0.65rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: #0f2233;
+}
+
+.empty-state p { margin: 0; }
+.empty-state button { margin-top: 0.4rem; }
+
+.resource-error {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+}
+
+.confirm-body {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  min-width: min(26rem, 100%);
+}
+
+.confirm-body .facts { grid-template-columns: max-content minmax(0, 1fr); column-gap: 1.25rem; }
+.confirm-body .facts dd { overflow-wrap: anywhere; }
+.confirm-actions { justify-content: flex-end; }
+
+.tab-bookings > p { margin-top: 0.5rem; }
+
+.tab-booking-list {
+  list-style: none;
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.tab-booking {
+  padding: 0.8rem;
+  border: 1px solid #456675;
+  border-radius: 0.6rem;
+  min-width: 0;
+}
+
+.tab-booking-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tab-booking-ref { margin: 0.25rem 0 0; overflow-wrap: anywhere; }
+
+.nav-count { font-variant-numeric: tabular-nums; }
+
+button:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.p7-dialog-header button { flex-shrink: 0; white-space: nowrap; }
+header nav.actions { gap: 0.4rem; }
+header nav.actions button { padding-inline: 0.65rem; }

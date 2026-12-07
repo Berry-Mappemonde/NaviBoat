@@ -62,6 +62,13 @@ To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`
 
 To try **Otari BYOK**, open **AI model settings**, enter an Otari API key and a supported model, and choose **Use my key**. The browser holds the key in tab memory and sends it to the Otari router. Reloading returns to NaviBoat-funded inference. Otari usage follows the visitor’s plan.
 
+## Languages, confirmations and tab bookings
+
+- **English and French.** The **EN | FR** switch in the header translates every screen: Explore, Berry-Mappemonde, account, fleet, publishing, review queue, bookings, trust and safety, messaging and the assistant chrome. English is the default. The choice is stored in `localStorage` (`naviboat.locale`) and sets `<html lang>`. Dictionaries live in `frontend/src/i18n` (`en.ts`, `fr.ts`, `phrases.ts`) and are typed, so a missing French string fails `tsc`. API data, server error details, partner content and assistant replies stay verbatim.
+- **Legal modes.** Mode A (co-navigation, cost sharing) never shows deposit, commercial invoice or charter-contract wording in either language. Mode B shows a deposit or invoice only when the API returns one.
+- **Confirmations.** Every irreversible write opens a confirmation dialog first: booking, escrow steps, cancellation, publishing an offer, signing a contract, confirming a booking request, archiving or withdrawing fleet records and evidence, removing a publisher, compliance decisions, check-in/check-out, reviews, the weather clause and the demo emergency alert. **Go back** or **Escape** sends nothing; **Confirm** sends exactly one request. Reversible edits (draft saves, record updates, messages) are not confirmed.
+- **My simulated bookings.** Guest bookings made without an account are listed for the current browser tab only (`sessionStorage`); closing the tab forgets them. Prices are always the server’s integer-cent quote.
+
 ## Production configuration
 
 The production Compose file runs Nginx, the FastAPI container and PostGIS. The API runs Alembic before listening. Nginx serves the built application and the public agent artifacts and proxies `/api` over the private container network. The default host binding is `127.0.0.1:8080`. Set `NAVIBOAT_HTTP_PORT` for a different local port.

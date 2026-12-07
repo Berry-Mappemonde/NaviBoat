@@ -1,7 +1,16 @@
+import { ApiError, NetworkError } from "./api";
+import { currentLocale, describeError, isMessageKey, TimeoutError, translate } from "./i18n/core";
 import { useEffect, useState } from "react";
 
+// API details stay verbatim; client-side leads follow the active language.
 export function messageFor(error: unknown) {
-  return error instanceof Error ? error.message : "Request failed. Try again.";
+  const locale = currentLocale();
+  if (error instanceof ApiError) return error.detail ?? describeError(locale, error);
+  if (error instanceof Error && isMessageKey(error.message)) return translate(locale, error.message);
+  if (error instanceof Error && !(error instanceof NetworkError || error instanceof TypeError || error instanceof TimeoutError)) {
+    return error.message;
+  }
+  return describeError(locale, error);
 }
 
 export function useWorkspaceData<T>(load: (signal: AbortSignal) => Promise<T>, dataVersion?: string) {

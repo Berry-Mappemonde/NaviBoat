@@ -151,10 +151,27 @@ export interface CatalogStats {
 }
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly detail?: string,
+    public readonly retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+export class NetworkError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NetworkError";
+  }
+}
+
+function retryAfter(response: Response) {
+  const seconds = Number(response.headers.get("Retry-After"));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 function apiUrl(path: string): string {
@@ -177,13 +194,14 @@ async function read<T>(path: string, resource: string, signal?: AbortSignal): Pr
     response = await fetch(apiUrl(path), { signal });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new Error(`Could not load ${resource}. Check your connection and retry.`);
+    throw new NetworkError(`Could not load ${resource}. Check your connection and retry.`);
   }
 
   if (!response.ok) {
     const body: { detail?: unknown } | null = await response.json().catch(() => null);
-    const detail = typeof body?.detail === "string" ? ` ${body.detail}` : "";
-    throw new ApiError(response.status, `Could not load ${resource} (HTTP ${response.status}).${detail}`);
+    const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    throw new ApiError(response.status, `Could not load ${resource} (HTTP ${response.status}).${detail ? ` ${detail}` : ""}`,
+      detail, retryAfter(response));
   }
   const data = await response.json();
   if (data === null || typeof data !== "object") {
@@ -414,10 +432,10 @@ export const mayReview = (user: AccountUser) => ["ops_compliance", "admin"].incl
 
 async function apiFailure(response: Response): Promise<never> {
   const body: { detail?: unknown } | null = await response.json().catch(() => null);
-  if (typeof body?.detail === "string") throw new ApiError(response.status, body.detail);
+  if (typeof body?.detail === "string") throw new ApiError(response.status, body.detail, body.detail);
   if (Array.isArray(body?.detail)) {
     const messages = body.detail.map((item: { msg?: string }) => item.msg).filter(Boolean);
-    if (messages.length) throw new ApiError(response.status, messages.join(". "));
+    if (messages.length) throw new ApiError(response.status, messages.join(". "), messages.join(". "));
   }
   throw new ApiError(response.status, `Request failed (HTTP ${response.status}).`);
 }
@@ -536,6 +554,7 @@ export type EscrowEvent = "departure" | "arrival" | "release" | "cancel" | "disp
 export interface BookingView {
   booking: {
     id: string;
+    offer_id?: string;
     status: string;
     simulation: boolean;
     start_date: string | null;
@@ -547,6 +566,7 @@ export interface BookingView {
     id: string;
     status: EscrowStatus;
     capture_trigger: "leg_departure" | "leg_arrival" | "checkin";
+    authorized_amount_cents?: number;
     deposit_amount_cents: number | null;
     deposit_released_at: string | null;
     capture_scheduled_at: string | null;
@@ -596,15 +616,21 @@ async function bookingRequest<T>(path: string, key?: string, token?: string, bod
   if (accountToken) headers.set("Authorization", `Bearer ${accountToken}`);
   if (key) headers.set("Idempotency-Key", key);
   if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch(apiUrl(`/bookings${path}`), {
-    method: key ? "POST" : "GET",
-    headers,
-    body: body && JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(`/bookings${path}`), {
+      method: key ? "POST" : "GET",
+      headers,
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new NetworkError("The booking simulation could not reach the server. Check your connection and retry.");
+  }
   const data = await response.json();
   if (!response.ok) {
-    throw new ApiError(response.status, typeof data?.detail === "string" ? data.detail :
-      `The booking simulation could not complete (HTTP ${response.status}).`);
+    const detail = typeof data?.detail === "string" ? data.detail : undefined;
+    throw new ApiError(response.status, detail ??
+      `The booking simulation could not complete (HTTP ${response.status}).`, detail, retryAfter(response));
   }
   return data;
 }

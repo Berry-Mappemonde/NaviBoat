@@ -104,7 +104,8 @@ it("validates schedule filters and leaves unknown dates and availability out of 
   await user.type(berthInput, "6");
   await user.click(screen.getByRole("button", { name: "Apply filters" }));
   expect(await screen.findByText("No offers match these filters.")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  await user.click(within(screen.getByRole("region", { name: "Explore offers" }))
+    .getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("2 offers")).toBeVisible();
 });
 

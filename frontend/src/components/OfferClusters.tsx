@@ -6,7 +6,7 @@ import retinaUrl from "leaflet/dist/images/marker-icon-2x.png";
 import shadowUrl from "leaflet/dist/images/marker-shadow.png";
 import { useMap } from "react-leaflet";
 import type { Offer, Port } from "../api";
-import { legalModeLabels } from "../format";
+import { useI18n } from "../i18n/core";
 import { portCoordinates } from "../search";
 
 const offerIcon = L.icon({
@@ -23,21 +23,22 @@ interface Props {
 
 export function OfferClusters({ offers, ports, selectedOfferId, onSelectOffer }: Props) {
   const map = useMap();
+  const { t } = useI18n();
   const markers = useMemo(() => offers.flatMap(offer => {
     const position = portCoordinates(ports.get(offer.origin_port_id ?? ""));
     if (!position) return [];
     const marker = L.marker(position, {
       icon: offerIcon,
       title: offer.title,
-      alt: `Offer: ${offer.title}`,
+      alt: t("map.offerMarker", { title: offer.title }),
     });
     const popup = document.createElement("div");
     const title = document.createElement("strong");
     title.textContent = offer.title;
-    popup.append(title, document.createElement("br"), legalModeLabels[offer.legal_mode]);
+    popup.append(title, document.createElement("br"), t(`legalMode.${offer.legal_mode}`));
     marker.bindPopup(popup, { autoPan: false });
     return [{ marker, id: offer.id }];
-  }), [offers, ports]);
+  }), [offers, ports, t]);
 
   useEffect(() => {
     const group = L.markerClusterGroup({
@@ -47,7 +48,7 @@ export function OfferClusters({ offers, ports, selectedOfferId, onSelectOffer }:
         const count = cluster.getChildCount();
         return L.divIcon({
           className: "offer-cluster",
-          html: `<span aria-label="${count} offers">${count}</span>`,
+          html: `<span aria-label="${t("map.clusterOffers", { count })}">${count}</span>`,
           iconSize: [36, 36],
         });
       },
@@ -64,7 +65,7 @@ export function OfferClusters({ offers, ports, selectedOfferId, onSelectOffer }:
       group.clearLayers();
       for (const remove of listeners) remove();
     };
-  }, [map, markers, onSelectOffer]);
+  }, [map, markers, onSelectOffer, t]);
 
   useEffect(() => {
     for (const { marker, id } of markers) {

@@ -1,5 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { guardLiveApi } from "./live-guard";
+
+// Publishing asks first: Go back sends no publish request, Confirm sends exactly one.
+async function publish(page: Page) {
+  const publishes: string[] = [];
+  const listener = (request: { method(): string; url(): string }) => {
+    if (request.method() === "POST" && /\/api\/offers\/[^/]+\/publish$/.test(new URL(request.url()).pathname)) publishes.push(request.url());
+  };
+  page.on("request", listener);
+  const trigger = page.getByRole("button", { name: "Publish offer", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Confirm: Publish offer" });
+  await trigger.click();
+  await dialog.getByTestId("confirm-dialog-go-back").click();
+  await expect(dialog).toHaveCount(0);
+  expect(publishes).toHaveLength(0);
+  await trigger.click();
+  await dialog.getByTestId("confirm-dialog-confirm").click();
+  await expect.poll(() => publishes.length).toBe(1);
+  page.off("request", listener);
+}
 
 const accounts = {
   captain: [process.env.P3_CAPTAIN_EMAIL, process.env.P3_CAPTAIN_PASSWORD],
@@ -17,6 +37,8 @@ async function signIn(page: Page, role: keyof typeof accounts) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
 }
+
+guardLiveApi();
 
 test.beforeEach(async ({ page }) => {
   if (process.env.P2_UNAVAILABLE_TILES === "1") {
@@ -47,7 +69,7 @@ test("publish a Mode A leg", async ({ page }) => {
   const catalogue = await (await page.request.get("/api/offers")).json();
   expect(catalogue.some((offer: { title: string }) => offer.title === title)).toBe(false);
 
-  await page.getByRole("button", { name: "Publish offer", exact: true }).click();
+  await publish(page);
   await expect(page.getByText("Offer published.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "View published offer" }).click();
   const details = page.getByRole("region", { name: "Offer details", exact: true });
@@ -80,7 +102,7 @@ test("publish a Mode B cabin", async ({ page, browser }) => {
   await page.getByRole("searchbox", { name: "Search home port by name" }).fill("Brest");
   await page.getByRole("combobox", { name: "Home port", exact: true }).selectOption("port-brest");
   await page.getByLabel("Base price (EUR cents)").fill("40000");
-  await page.getByRole("button", { name: "Publish offer", exact: true }).click();
+  await publish(page);
   await expect(page.getByRole("alert")).toContainText("approved NUC");
 
   await page.getByRole("button", { name: "Manage compliance evidence" }).click();
@@ -141,6 +163,7 @@ test("publish a Mode B cabin", async ({ page, browser }) => {
       }
       await card.getByLabel("Review reason").fill(`Verified disposable evidence ${reference}`);
       await card.getByRole("button", { name: "Approve", exact: true }).click();
+      await reviewer.getByRole("dialog", { name: "Confirm: Approve evidence" }).getByTestId("confirm-dialog-confirm").click();
       await expect(card).toHaveCount(0);
       await expect(reviewer.getByText(`Verified disposable evidence ${reference}`, { exact: true })).toBeVisible();
     }
@@ -154,7 +177,7 @@ test("publish a Mode B cabin", async ({ page, browser }) => {
   await page.getByRole("combobox", { name: "Professional skipper credential", exact: true }).selectOption({ label: `Capitaine 200 · ${credential} · Current` });
   await page.getByRole("combobox", { name: "Passenger liability insurance", exact: true }).selectOption({ label: `Playwright Mutual · ${policy} · Active` });
   await expect(page.getByText("Before you can publish")).toHaveCount(0);
-  await page.getByRole("button", { name: "Publish offer", exact: true }).click();
+  await publish(page);
   await expect(page.getByText("Offer published.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "View published offer" }).click();
   const details = page.getByRole("region", { name: "Offer details", exact: true });
