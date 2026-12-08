@@ -45,6 +45,7 @@ APPROVED_INPUTS = {
     },
     EntityKind.MPAS: {
         "13ff645be5da692d576a3c73608f1e1c24327d3cfa531af16259104b7b35964f",
+        "24040cdd2da60a5478afe8e0c0a66a7cca5f7ca750cd7fee5f995fba6cae9e9e",
     },
 }
 
@@ -143,7 +144,10 @@ def _upsert_area_geojson(
             "properties_json": properties_json(feature),
         }
         if is_mpa:
+            props = feature.get("properties") or {}
             row["is_public"] = True
+            row["source"] = str(props.get("source") or "blue-intelligence")
+            row["contour_withheld"] = bool(props.get("contour_withheld"))
         rows.append(row)
     _upsert(session, model, rows, conflict_key="source_id")
     return _record_run(

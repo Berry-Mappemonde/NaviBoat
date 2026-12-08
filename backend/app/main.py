@@ -8,6 +8,7 @@ from app.api.router import api_router
 from app.config import settings
 from app.database import engine, prepare_storage
 from app.http_policy import RequestMiddleware, unexpected_error
+from app.ingest.blue_intelligence.bootstrap import ensure_geo_catalog
 from app.observability import configure_logging, configure_tracing
 from app.rate_limit import RateLimitMiddleware
 from app.seed.run_seed import seed_if_empty
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI):
         seed_if_empty()
     else:
         prepare_storage()
+        ensure_geo_catalog()
     yield
 
 

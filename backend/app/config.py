@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./naviboat.db"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://naviboat.onrender.com"
     demo_seed_enabled: bool | None = None
+    blue_intelligence_partner_snapshot: str | None = None
+    blue_intelligence_partner_commit: str | None = None
     psp_fee_percent: float = 0.029
     psp_fee_fixed_eur: float = 0.25
 
