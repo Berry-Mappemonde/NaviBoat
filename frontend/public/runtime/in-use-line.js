@@ -32,7 +32,7 @@ export class InUseLine {
     if (setup.mock) return "In use: the demo mock, no real model";
     // A publisher-funded router is paid for by the site, so there is no key to show.
     if (setup.publisherFunded) {
-      return `In use: ${InUseLine.modelLabel(setup.model, setup.siteModel)} · paid for by this site, no key needed`;
+      return `In use: ${InUseLine.modelLabel(setup.model, setup.siteModel)} · Otari welcome credit, then free quota, then rules · $0 billed beyond the credit · no visitor key`;
     }
     const key = String(setup.key || "").trim();
     if (!key || key === "demo") return "In use: no key yet";

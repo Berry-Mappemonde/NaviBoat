@@ -18,8 +18,10 @@ def test_publisher_fallback_and_refuses_visitor_authorization(client, monkeypatc
     monkeypatch.setattr(settings, "agent_provider_key", None)
     offline = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
     assert offline.status_code == 200
-    assert offline.headers["x-nsdeploy-llm-route"] == "mock"
-    assert "Offline assistant" in offline.json()["choices"][0]["message"]["content"]
+    content = offline.json()["choices"][0]["message"]["content"]
+    assert offline.headers["x-nsdeploy-llm-route"] == "rules"
+    assert "Deterministic rules mode" in content
+    assert "Offline assistant" in content
     refused = client.post(
         "/api/agent/llm", json=MESSAGES, headers={"Authorization": "Bearer visitor"}
     )
