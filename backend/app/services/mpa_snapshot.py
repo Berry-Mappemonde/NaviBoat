@@ -1,16 +1,14 @@
 """Published MPA snapshot for the SQLite map.
 
 PostGIS still draws rows from ``mpas``. When that table has no public row, the
-free SQLite demo reads this snapshot instead. The committed snapshot is the
-50 UNESCO marine World Heritage sites. ProtectedSeas geometries and attribute
-caches are not in the repository. They are served only when
-``PROTECTEDSEAS_PUBLIC_REDISTRIBUTION`` is true, for private internal use.
+free SQLite demo reads this snapshot instead: ProtectedSeas contours for
+Brittany and the 50 UNESCO marine World Heritage sites. A ProtectedSeas site
+whose contour is retained is kept as attributes and is not drawn.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -26,7 +24,6 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "mpa"
 AREAS_PATH = DATA_DIR / "areas.geojson"
 WITHHELD_PATH = DATA_DIR / "withheld.json"
 MANIFEST_PATH = DATA_DIR / "manifest.json"
-_TRUE = {"1", "true", "yes", "on"}
 HARBOR_M = 8_000
 _LOCK = Lock()
 _INDEX: _Index | None = None
@@ -72,12 +69,6 @@ class _Index:
     planar: Any
     tile_features: tuple[tuple[str, str, str, Any, str], ...]
     catalog: MpaCatalog
-
-
-def protectedseas_redistribution_enabled() -> bool:
-    """True only when an operator opts into private internal redistribution."""
-    raw = os.environ.get("PROTECTEDSEAS_PUBLIC_REDISTRIBUTION", "false")
-    return raw.strip().lower() in _TRUE
 
 
 def _text(value: object) -> str | None:
@@ -149,12 +140,9 @@ def _catalog(payload: dict[str, Any]) -> MpaCatalog:
     protected = _section(payload, "protectedseas")
     unesco = _section(payload, "unesco")
     natura = _section(payload, "natura2000")
-    published = protectedseas_redistribution_enabled()
     return MpaCatalog(
-        protectedseas=int(protected.get("areas") or 0) if published else 0,
-        protectedseas_without_contour=(
-            int(protected.get("without_contour") or 0) if published else 0
-        ),
+        protectedseas=int(protected.get("areas") or 0),
+        protectedseas_without_contour=int(protected.get("without_contour") or 0),
         unesco=int(unesco.get("areas") or 0),
         natura2000=int(natura.get("areas") or 0),
         natura2000_integrated=bool(natura.get("integrated")),
@@ -165,11 +153,8 @@ def _catalog(payload: dict[str, Any]) -> MpaCatalog:
 def _load() -> _Index:
     collection = json.loads(AREAS_PATH.read_text(encoding="utf-8"))
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    publish_protectedseas = protectedseas_redistribution_enabled()
     withheld_rows = (
-        json.loads(WITHHELD_PATH.read_text(encoding="utf-8"))
-        if publish_protectedseas and WITHHELD_PATH.exists()
-        else []
+        json.loads(WITHHELD_PATH.read_text(encoding="utf-8")) if WITHHELD_PATH.exists() else []
     )
     drawn: list[MpaArea] = []
     tile_features: list[tuple[str, str, str, Any, str]] = []
@@ -180,8 +165,6 @@ def _load() -> _Index:
         geometry = feature.get("geometry")
         area = _area(props, geometry if isinstance(geometry, dict) else None)
         if area is None or area.geom is None:
-            continue
-        if area.source == "protectedseas" and not publish_protectedseas:
             continue
         drawn.append(area)
         for part in _polygons(area.geom):

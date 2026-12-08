@@ -26,7 +26,7 @@ ignore = ["B008", "UP042"]
 
 [tool.ruff.format]
 quote-style = "double"
-# Ported unchanged from BLUE-INTELLIGENCE-APP PR #5 @ 8164fd47.
+# Copied unchanged: blob a75bd314a312de269237f034846d6c648a15addc and credits 925fcc3657c042d10747e8e0b5cd4e5b00ac70a0.
 exclude = ["app/clients/protectedseas.py", "app/clients/credits.py"]
 
 [tool.mypy]

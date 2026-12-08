@@ -290,7 +290,6 @@ export const en = {
   "map.mpas": "MPAs",
   "map.eezs": "EEZs",
   "map.credit.protectedseas": "ProtectedSeas Navigator",
-  "map.credit.protectedseasHeld": "ProtectedSeas Navigator is not shown. Public redistribution stays off unless PROTECTEDSEAS_PUBLIC_REDISTRIBUTION is set for private internal use.",
   "map.credit.unesco": "UNESCO World Heritage Marine Sites",
   "map.credit.marineRegions": "Marine Regions",
   "map.credit.license": "CC BY 4.0",

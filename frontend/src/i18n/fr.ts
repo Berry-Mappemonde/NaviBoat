@@ -292,7 +292,6 @@ export const fr: Messages = {
   "map.mpas": "AMP",
   "map.eezs": "ZEE",
   "map.credit.protectedseas": "ProtectedSeas Navigator",
-  "map.credit.protectedseasHeld": "ProtectedSeas Navigator n'est pas affiché. La redistribution publique reste coupée, sauf PROTECTEDSEAS_PUBLIC_REDISTRIBUTION pour un usage interne privé.",
   "map.credit.unesco": "Sites marins du patrimoine mondial de l'UNESCO",
   "map.credit.marineRegions": "Marine Regions",
   "map.credit.license": "CC BY 4.0",

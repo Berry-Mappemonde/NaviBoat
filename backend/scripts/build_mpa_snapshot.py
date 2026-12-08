@@ -217,33 +217,49 @@ def _withheld(path: Path) -> list[dict[str, Any]]:
 
 
 def build(boundaries: Path, metadata: Path, unesco: Path, withheld: Path, counts: Path) -> None:
-    # The public snapshot never stores Navigator geometries or the withheld
-    # catalogue. ``boundaries``, ``metadata``, ``withheld`` and ``counts`` stay
-    # in the signature so an older command line still runs, and their contents
-    # are not written.
-    del boundaries, metadata, withheld, counts
-    drawn = _unesco(unesco)
+    drawn = _protectedseas(boundaries, metadata) + _unesco(unesco)
+    attributes = _withheld(withheld)
+    census = json.loads(counts.read_text(encoding="utf-8"))
+    protected_total = int(census["total_areas"])
+    without = sum(
+        int(census["counts"][key])
+        for key in ("WDPA", "MarViva", "Convention on Biological Diversity")
+    )
+    if without != len(attributes):
+        raise SystemExit(f"withheld count {len(attributes)} != census {without}")
     OUTPUT.mkdir(parents=True, exist_ok=True)
     collection = {"type": "FeatureCollection", "features": drawn}
     (OUTPUT / "areas.geojson").write_text(
         json.dumps(collection, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    withheld_path = OUTPUT / "withheld.json"
-    if withheld_path.exists():
-        withheld_path.unlink()
+    (OUTPUT / "withheld.json").write_text(
+        json.dumps(attributes, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
     manifest = {
+        "retrieved_on": RETRIEVED_ON,
+        "changed_since_next": RETRIEVED_ON,
         "protectedseas": {
-            "areas": 0,
-            "drawn": 0,
-            "without_contour": 0,
-            "public_redistribution": False,
+            "areas": protected_total,
+            "drawn": sum(
+                1 for feature in drawn if feature["properties"]["source"] == "protectedseas"
+            ),
+            "without_contour": without,
             "scope": (
-                "No ProtectedSeas geometry, attribute cache, or API response is "
-                "published. PROTECTEDSEAS_PUBLIC_REDISTRIBUTION defaults to false."
+                "Brittany conservation contours whose bounding box is inside "
+                "(-5.6, 46.9, -1.0, 49.0), plus every Navigator site whose "
+                "boundary source is retained (attributes only)."
             ),
             "attribution": "ProtectedSeas Navigator",
             "attribution_url": "https://navigatormap.org",
+            "use": (
+                "Non-commercial. Alex Driedger, Lead GIS Analyst, agreed by email "
+                "on 21 August 2026 to read the public Navigator API. That agreement "
+                "covers NaviBoat, Blue Intelligence and NAVIGUIDE. Brittany contours "
+                "with contour_withheld false are on the public map. Retained contours "
+                "stay attributes only. The published API text is CC BY 4.0."
+            ),
         },
         "unesco": {
             "areas": sum(1 for feature in drawn if feature["properties"]["source"] == "unesco"),
@@ -262,7 +278,10 @@ def build(boundaries: Path, metadata: Path, unesco: Path, withheld: Path, counts
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"drew {manifest['unesco']['areas']} UNESCO sites; ProtectedSeas not published")
+    print(
+        f"drew {manifest['protectedseas']['drawn']} ProtectedSeas and "
+        f"{manifest['unesco']['areas']} UNESCO; {without} contours retained"
+    )
 
 
 def main() -> None:

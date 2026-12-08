@@ -11,7 +11,7 @@ from app.models.port import Port
 from sqlalchemy import func, select
 
 PARTNER = Path("/tmp/blue-intelligence-partner-api")
-UNESCO = Path(__file__).resolve().parents[1] / "app" / "data" / "mpa" / "areas.geojson"
+PUBLIC_MPA = Path(__file__).resolve().parents[1] / "app" / "data" / "mpa" / "areas.geojson"
 
 
 @pytest.mark.skipif(not PARTNER.is_dir(), reason="partner checkout required")
@@ -34,7 +34,27 @@ def test_bootstrap_imports_partner_counts(db_session, monkeypatch):
     )
     eezs = db_session.scalar(select(func.count()).select_from(Eez))
     mpas = db_session.scalar(select(func.count()).select_from(Mpa).where(Mpa.is_public.is_(True)))
+    protected = db_session.scalar(
+        select(func.count())
+        .select_from(Mpa)
+        .where(
+            Mpa.source == "protectedseas",
+            Mpa.contour_withheld.is_(False),
+            Mpa.geom.is_not(None),
+        )
+    )
+    unesco = db_session.scalar(
+        select(func.count()).select_from(Mpa).where(Mpa.source == "unesco", Mpa.geom.is_not(None))
+    )
+    withheld_drawn = db_session.scalar(
+        select(func.count())
+        .select_from(Mpa)
+        .where(Mpa.contour_withheld.is_(True), Mpa.geom.is_not(None))
+    )
     assert marinas == 31_780
     assert eezs == 285
-    assert mpas == 50
-    assert UNESCO.is_file()
+    assert mpas == 144
+    assert protected == 94
+    assert unesco == 50
+    assert withheld_drawn == 0
+    assert PUBLIC_MPA.is_file()

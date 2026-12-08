@@ -148,12 +148,10 @@ def sqlite_layer_tile(db: Session, layer: str, z: int, x: int, y: int) -> bytes:
     features: list[TileFeature] = []
     rows: list[Eez | Mpa]
     if layer == "mpas":
-        from app.services.mpa_snapshot import protectedseas_redistribution_enabled
-
         rows = [
             row
             for row in db.scalars(select(Mpa).where(Mpa.is_public.is_(True)))
-            if protectedseas_redistribution_enabled() or row.source != "protectedseas"
+            if not row.contour_withheld
         ]
     else:
         rows = list(db.scalars(select(Eez)))

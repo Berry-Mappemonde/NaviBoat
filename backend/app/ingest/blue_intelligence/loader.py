@@ -45,7 +45,8 @@ APPROVED_INPUTS = {
     },
     EntityKind.MPAS: {
         "13ff645be5da692d576a3c73608f1e1c24327d3cfa531af16259104b7b35964f",
-        "24040cdd2da60a5478afe8e0c0a66a7cca5f7ca750cd7fee5f995fba6cae9e9e",
+        # 94 Brittany ProtectedSeas contours (contour_withheld false) and 50 UNESCO sites.
+        "45e0af40dc20e7f67f6c76660f400e745fdce6083794c97c0954c8e05e3a997d",
     },
 }
 
@@ -135,19 +136,24 @@ def _upsert_area_geojson(
 
     rows = []
     for source_id, feature in features:
+        props = feature.get("properties") or {}
+        withheld = bool(props.get("contour_withheld")) if is_mpa else False
+        row_version = source_version
+        feature_version = props.get("source_version") if is_mpa else None
+        if isinstance(feature_version, str) and feature_version.strip():
+            row_version = feature_version.strip()[:64]
         row: dict[str, Any] = {
             "id": old_ids.get(source_id) or _stable_id("mpa" if is_mpa else "eez", source_id),
             "source_id": source_id,
             "name": feature_name(feature, source_id),
-            "source_version": source_version,
-            "geom": polygon_to_wkt(feature["geometry"], repair=not is_mpa),
+            "source_version": row_version,
+            "geom": None if withheld else polygon_to_wkt(feature["geometry"], repair=not is_mpa),
             "properties_json": properties_json(feature),
         }
         if is_mpa:
-            props = feature.get("properties") or {}
             row["is_public"] = True
             row["source"] = str(props.get("source") or "blue-intelligence")
-            row["contour_withheld"] = bool(props.get("contour_withheld"))
+            row["contour_withheld"] = withheld
         rows.append(row)
     _upsert(session, model, rows, conflict_key="source_id")
     return _record_run(

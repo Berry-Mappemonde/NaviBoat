@@ -1,13 +1,14 @@
 {
+  "retrieved_on": "2026-12-07",
+  "changed_since_next": "2026-12-07",
   "protectedseas": {
-    "areas": 0,
-    "drawn": 0,
-    "without_contour": 0,
-    "public_redistribution": false,
-    "scope": "No ProtectedSeas geometry, attribute cache, or API response is published in this repository. PROTECTEDSEAS_PUBLIC_REDISTRIBUTION defaults to false. Set it true only for private internal use, which still does not commit Navigator data.",
-    "client": "Berry-Mappemonde/BLUE-INTELLIGENCE-APP backend/app/clients/protectedseas.py @ 8164fd47edcaa2168b5758e319658a1caf5a3d06 (pull request #5, BM-14)",
+    "areas": 32857,
+    "drawn": 94,
+    "without_contour": 2038,
+    "scope": "Brittany conservation contours whose bounding box is inside (-5.6, 46.9, -1.0, 49.0), plus every Navigator site whose boundary source is retained (attributes only).",
     "attribution": "ProtectedSeas Navigator",
-    "attribution_url": "https://navigatormap.org"
+    "attribution_url": "https://navigatormap.org",
+    "use": "Non-commercial. Alex Driedger, Lead GIS Analyst, agreed by email on 21 August 2026 to read the public Navigator API. That agreement covers NaviBoat, Blue Intelligence and NAVIGUIDE. Brittany contours with contour_withheld false are on the public map. Retained contours stay attributes only. The published API text is CC BY 4.0."
   },
   "unesco": {
     "areas": 50,

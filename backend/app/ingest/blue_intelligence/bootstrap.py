@@ -2,7 +2,8 @@
 
 Production keeps offers in Postgres but never ran the manual ingest CLI. This
 module downloads the read-only partner snapshot (or uses a local checkout) once,
-imports marinas, ports of entry, EEZs and the committed UNESCO MPA layer, then
+imports marinas, ports of entry, EEZs and the committed public MPA layer
+(94 ProtectedSeas Brittany contours and 50 UNESCO sites), then
 rebuilds spatial links. It is idempotent when ingested marina and EEZ counts
 are already present.
 """
@@ -29,8 +30,8 @@ logger = logging.getLogger(__name__)
 PARTNER_OWNER = "Berry-Mappemonde"
 PARTNER_REPO = "blue-intelligence-partner-api"
 DEFAULT_PARTNER_COMMIT = "4ecd3cdeb8e07a34c864dc938e8b8dbe03bc1cc1"
-UNESCO_SNAPSHOT = Path(__file__).resolve().parents[2] / "data" / "mpa" / "areas.geojson"
-UNESCO_SOURCE_VERSION = "unesco-marine-v02-10.14284/592"
+MPA_SNAPSHOT = Path(__file__).resolve().parents[2] / "data" / "mpa" / "areas.geojson"
+MPA_SOURCE_VERSION = "mpa-public-2026-12-07"
 PARTNER_LAYERS = ("marinas.geojson", "ports_of_entry.geojson", "eez_v12.geojson")
 
 
@@ -64,7 +65,7 @@ def _needs_partner_ingest(session) -> bool:
     return not marina_count or not eez_count
 
 
-def _needs_unesco_ingest(session) -> bool:
+def _needs_mpa_ingest(session) -> bool:
     public_mpas = session.scalar(
         select(func.count()).select_from(Mpa).where(Mpa.is_public.is_(True))
     )
@@ -72,15 +73,15 @@ def _needs_unesco_ingest(session) -> bool:
 
 
 def ensure_geo_catalog() -> None:
-    """Import partner marinas, POE, EEZs and UNESCO MPAs when counts are zero."""
+    """Import partner marinas, POE, EEZs and the public MPA layer when counts are zero."""
     if settings.environment == "test":
         return
     session = SessionLocal()
     staging: Path | None = None
     try:
         needs_partner = _needs_partner_ingest(session)
-        needs_unesco = _needs_unesco_ingest(session)
-        if not needs_partner and not needs_unesco:
+        needs_mpa = _needs_mpa_ingest(session)
+        if not needs_partner and not needs_mpa:
             return
 
         source_version = settings.blue_intelligence_partner_commit or DEFAULT_PARTNER_COMMIT
@@ -108,15 +109,15 @@ def ensure_geo_catalog() -> None:
                 result.port_eez_links,
             )
 
-        if needs_unesco and UNESCO_SNAPSHOT.is_file():
+        if needs_mpa and MPA_SNAPSHOT.is_file():
             upsert_mpa_geojson(
                 session,
-                UNESCO_SNAPSHOT,
-                source_version=UNESCO_SOURCE_VERSION,
+                MPA_SNAPSHOT,
+                source_version=MPA_SOURCE_VERSION,
                 strict_mode=False,
             )
             session.commit()
-            logger.info("UNESCO MPA ingest from %s", UNESCO_SNAPSHOT.name)
+            logger.info("Public MPA ingest from %s", MPA_SNAPSHOT.name)
     except Exception:
         session.rollback()
         logger.exception("Geo catalogue bootstrap failed; map counts may stay at zero")

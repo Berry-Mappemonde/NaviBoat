@@ -26,7 +26,7 @@ from app.schemas.geo import (
     ViewportPorts,
 )
 from app.services.eez_snapshot import SOURCE_VERSION, Zone, eezs_at
-from app.services.mpa_snapshot import MpaArea, mpas_at, protectedseas_redistribution_enabled
+from app.services.mpa_snapshot import MpaArea, mpas_at
 from app.services.mpa_snapshot import catalog as mpa_catalog
 from app.services.vector_tiles import sqlite_layer_tile
 
@@ -247,11 +247,7 @@ def port_context(port_id: str, db: Session = Depends(get_db)) -> PortContext:
             .where(PortMpa.port_id == port_id, Mpa.is_public.is_(True))
             .order_by(Mpa.name, Mpa.id)
         )
-        mpa_context = [
-            _area_context(area)
-            for area in mpas
-            if protectedseas_redistribution_enabled() or area.source != "protectedseas"
-        ]
+        mpa_context = [_area_context(area) for area in mpas]
     # Ingested rows keep the tested catalogue. The free SQLite demo has none,
     # so the harbor is matched against the simplified Marine Regions snapshot.
     if db.get_bind().dialect.name != "postgresql" and db.scalar(select(Eez.id).limit(1)) is None:
@@ -283,9 +279,11 @@ def vector_tile(
     if db.get_bind().dialect.name != "postgresql":
         return _mvt_response(sqlite_layer_tile(db, layer, z, x, y), if_none_match)
 
-    public_filter = "AND areas.is_public AND areas.geom IS NOT NULL" if layer == "mpas" else ""
-    if layer == "mpas" and not protectedseas_redistribution_enabled():
-        public_filter += " AND COALESCE(areas.source, '') <> 'protectedseas'"
+    public_filter = (
+        "AND areas.is_public AND areas.geom IS NOT NULL AND NOT areas.contour_withheld"
+        if layer == "mpas"
+        else ""
+    )
     columns = "areas.id, areas.name, areas.source_id"
     if layer == "mpas":
         columns += ", areas.source"

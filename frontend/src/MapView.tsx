@@ -194,12 +194,13 @@ export function MapView({
           {t(layerErrors.mpas && layerErrors.eezs ? "map.tilesError.both" : layerErrors.mpas ? "map.tilesError.mpas" : "map.tilesError.eezs")}
         </p>}
         <p className="map-layer-credit">
+          <a href="https://navigatormap.org">{t("map.credit.protectedseas")}</a>
+          {" · "}
           <a href="https://doi.org/10.14284/592">{t("map.credit.unesco")}</a>
           {" · "}
           <a href="https://www.marineregions.org/">{t("map.credit.marineRegions")}</a>
           {` (${t("map.credit.license")})`}
         </p>
-        <p className="map-layer-credit">{t("map.credit.protectedseasHeld")}</p>
         <p className="map-layer-credit">{t("map.credit.natura")}</p>
       </fieldset>
       {context}
