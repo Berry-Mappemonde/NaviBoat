@@ -26,6 +26,8 @@ ignore = ["B008", "UP042"]
 
 [tool.ruff.format]
 quote-style = "double"
+# Ported unchanged from BLUE-INTELLIGENCE-APP PR #5 @ 8164fd47.
+exclude = ["app/clients/protectedseas.py", "app/clients/credits.py"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -40,6 +42,11 @@ check_untyped_defs = true
 no_implicit_optional = true
 show_error_codes = true
 plugins = []
+
+[[tool.mypy.overrides]]
+module = ["app.clients.protectedseas", "app.clients.credits"]
+ignore_errors = true
+follow_imports = "silent"
 
 [[tool.mypy.overrides]]
 module = [

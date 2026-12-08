@@ -14,7 +14,6 @@ const trackIcon = L.divIcon({ className: "nb-track-marker", iconSize: [16, 16] }
 const portIcon = L.divIcon({ className: "nb-port-marker", iconSize: [22, 22] });
 const marineRegionsAttribution = '<a href="https://www.marineregions.org/">Marine Regions</a> (CC BY 4.0)';
 const mpaAttribution = [
-  '<a href="https://navigatormap.org">ProtectedSeas Navigator</a>',
   '<a href="https://doi.org/10.14284/592">UNESCO World Heritage Marine Sites</a>',
   marineRegionsAttribution,
 ].join(" · ");
@@ -195,13 +194,12 @@ export function MapView({
           {t(layerErrors.mpas && layerErrors.eezs ? "map.tilesError.both" : layerErrors.mpas ? "map.tilesError.mpas" : "map.tilesError.eezs")}
         </p>}
         <p className="map-layer-credit">
-          <a href="https://navigatormap.org">{t("map.credit.protectedseas")}</a>
-          {" · "}
           <a href="https://doi.org/10.14284/592">{t("map.credit.unesco")}</a>
           {" · "}
           <a href="https://www.marineregions.org/">{t("map.credit.marineRegions")}</a>
           {` (${t("map.credit.license")})`}
         </p>
+        <p className="map-layer-credit">{t("map.credit.protectedseasHeld")}</p>
         <p className="map-layer-credit">{t("map.credit.natura")}</p>
       </fieldset>
       {context}

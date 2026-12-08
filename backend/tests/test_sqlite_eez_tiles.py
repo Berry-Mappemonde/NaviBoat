@@ -183,12 +183,10 @@ def test_sqlite_snapshot_serves_lorient_and_a_world_tile(client, db_session):
     lorient = client.get("/api/geo/ports/port-lorient/context")
     assert lorient.status_code == 200
     body = lorient.json()
-    assert "Rade de Lorient" in [area["name"] for area in body["mpas"]]
-    assert {area["source"] for area in body["mpas"]} == {"protectedseas"}
-    assert all(area["contour_withheld"] is False for area in body["mpas"])
+    assert body["mpas"] == []
     assert body["mpa_catalog"] == {
-        "protectedseas": 32857,
-        "protectedseas_without_contour": 2038,
+        "protectedseas": 0,
+        "protectedseas_without_contour": 0,
         "unesco": 50,
         "natura2000": 0,
     }
@@ -200,6 +198,4 @@ def test_sqlite_snapshot_serves_lorient_and_a_world_tile(client, db_session):
 
     brest = client.get("/api/geo/ports/port-brest/context").json()
     assert [zone["name"] for zone in brest["eezs"]] == ["French Exclusive Economic Zone"]
-    assert any(
-        name.startswith("Rade de Brest") for name in (area["name"] for area in brest["mpas"])
-    )
+    assert brest["mpas"] == []
