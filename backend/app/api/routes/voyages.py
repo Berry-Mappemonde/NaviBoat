@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import DbSession, require_roles
-from app.models.enums import UserRole
+from app.models.enums import OfferType, UserRole
 from app.models.voyage import Voyage, VoyageLeg
 from app.schemas.common import LegLineString, VoyageLegDetailOut, VoyageLegOut, VoyageOut
 from app.services.berry_voyage import BERRY_ID, route_geojson, sync_berry_voyage
@@ -29,7 +29,27 @@ def _leg_to_out(leg: VoyageLeg) -> VoyageLegOut:
         departure_at=leg.departure_at,
         arrival_eta=leg.arrival_eta,
         offer_id=leg.offer.id if leg.offer and leg.offer.is_active else None,
+        cabin_offer_id=_cabin_offer_id(leg),
         route=LegLineString.model_validate(geometry) if geometry else None,
+    )
+
+
+def _cabin_offer_id(leg: VoyageLeg) -> str | None:
+    cabin = next(
+        (
+            offer
+            for offer in leg.stage_offers
+            if offer.is_active and offer.offer_type == OfferType.cabin
+        ),
+        None,
+    )
+    return cabin.id if cabin else None
+
+
+def _voyage_options():
+    return (
+        joinedload(Voyage.legs).joinedload(VoyageLeg.offer),
+        joinedload(Voyage.legs).joinedload(VoyageLeg.stage_offers),
     )
 
 
@@ -48,9 +68,7 @@ def _voyage_to_out(voyage: Voyage) -> VoyageOut:
 
 
 def _read_voyage(db: Session, voyage_id: str) -> VoyageOut:
-    voyage = db.get(
-        Voyage, voyage_id, options=[joinedload(Voyage.legs).joinedload(VoyageLeg.offer)]
-    )
+    voyage = db.get(Voyage, voyage_id, options=_voyage_options())
     if not voyage:
         raise HTTPException(status_code=404, detail="Voyage not found")
     return _voyage_to_out(voyage)
@@ -58,7 +76,7 @@ def _read_voyage(db: Session, voyage_id: str) -> VoyageOut:
 
 @router.get("", response_model=list[VoyageOut])
 def list_voyages(db: DbSession, showcase_only: bool = False):
-    query = select(Voyage).options(joinedload(Voyage.legs).joinedload(VoyageLeg.offer))
+    query = select(Voyage).options(*_voyage_options())
     if showcase_only:
         query = query.where(Voyage.showcase_flag.is_(True))
     return [_voyage_to_out(voyage) for voyage in db.scalars(query).unique()]
@@ -87,7 +105,11 @@ def get_voyage_leg(voyage_id: str, leg_index: int, db: DbSession):
     leg = db.scalar(
         select(VoyageLeg)
         .where(VoyageLeg.voyage_id == voyage_id, VoyageLeg.leg_index == leg_index)
-        .options(joinedload(VoyageLeg.offer), joinedload(VoyageLeg.voyage))
+        .options(
+            joinedload(VoyageLeg.offer),
+            joinedload(VoyageLeg.stage_offers),
+            joinedload(VoyageLeg.voyage),
+        )
     )
     if leg is None:
         raise HTTPException(status_code=404, detail="Voyage leg not found")

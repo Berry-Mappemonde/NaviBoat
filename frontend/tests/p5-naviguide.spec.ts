@@ -23,7 +23,8 @@ for (const width of [1440, 390]) {
     });
     await page.goto("/?view=berry");
     const showcase = page.getByRole("region", { name: "Berry-Mappemonde showcase" });
-    await expect(showcase.getByRole("button")).toHaveCount(16);
+    await expect(showcase.getByRole("button", { name: /^Leg \d+ ·/ })).toHaveCount(16);
+    await expect(showcase.getByRole("button", { name: "Cabin on this stage" })).toHaveCount(16);
     const distances = showcase.getByLabel("Expedition distances");
     for (const value of ["38,747 nm", "38,624 nm", "123 nm"]) {
       await expect(distances.getByText(value, { exact: true })).toBeVisible();

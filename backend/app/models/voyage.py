@@ -51,7 +51,15 @@ class VoyageLeg(Base):
     source_distance_nm: Mapped[int | None] = mapped_column(Integer)
 
     voyage: Mapped["Voyage"] = relationship(back_populates="legs")
-    offer: Mapped["Offer | None"] = relationship(back_populates="voyage_leg", uselist=False)
+    offer: Mapped["Offer | None"] = relationship(
+        back_populates="voyage_leg",
+        foreign_keys="Offer.voyage_leg_id",
+        uselist=False,
+    )
+    stage_offers: Mapped[list["Offer"]] = relationship(
+        foreign_keys="Offer.stage_leg_id",
+        viewonly=True,
+    )
 
 
 # Import after class definitions for relationship typing

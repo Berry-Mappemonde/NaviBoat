@@ -37,7 +37,10 @@ def validate_offer_compliance(offer: Offer, *, require_declarations: bool = True
         errors.append(f"{offer.offer_type.value} requires legal_mode commercial_charter (Mode B).")
 
     if offer.legal_mode == LegalMode.co_navigation:
-        if (
+        if offer.price_on_request:
+            if offer.base_amount_cents != 0 or offer.daily_cost_cap_per_person_cents is not None:
+                errors.append("An on-request Mode A offer has no published amount or daily cap.")
+        elif (
             offer.daily_cost_cap_per_person_cents is None
             or offer.daily_cost_cap_per_person_cents <= 0
         ):
@@ -52,17 +55,29 @@ def validate_offer_compliance(offer: Offer, *, require_declarations: bool = True
             errors.append("Mode A forbids commercial invoices.")
 
     if offer.legal_mode == LegalMode.commercial_charter and require_declarations:
-        if offer.nuc_flag is not True:
+        if offer.price_on_request and offer.catalog_kind == "expedition":
+            if (
+                offer.base_amount_cents != 0
+                or offer.deposit_amount_cents is not None
+                or offer.nuc_flag is not None
+                or offer.passenger_liability_insurance_ref
+                or offer.skipper_credential
+            ):
+                errors.append(
+                    "An on-request expedition cabin has no published tariff or sample evidence."
+                )
+        elif offer.nuc_flag is not True:
             errors.append("Mode B requires a vessel with NUC verification.")
-        if not offer.passenger_liability_insurance_ref:
-            errors.append("Mode B requires passenger liability insurance.")
-        # Seeded cabin offers predate professional skipper verification.
-        if (
-            offer.offer_type in SKIPPERED_TYPES
-            and (offer.offer_type != OfferType.cabin or offer.owner_id is not None)
-            and not offer.skipper_credential
-        ):
-            errors.append("Mode B requires a verified professional skipper credential.")
+        if not (offer.price_on_request and offer.catalog_kind == "expedition"):
+            if not offer.passenger_liability_insurance_ref:
+                errors.append("Mode B requires passenger liability insurance.")
+            # Seeded cabin offers predate professional skipper verification.
+            if (
+                offer.offer_type in SKIPPERED_TYPES
+                and (offer.offer_type != OfferType.cabin or offer.owner_id is not None)
+                and not offer.skipper_credential
+            ):
+                errors.append("Mode B requires a verified professional skipper credential.")
 
     if offer.offer_type == OfferType.voyage_leg:
         if not offer.origin_port_id or not offer.dest_port_id:

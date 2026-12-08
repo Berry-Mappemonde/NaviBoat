@@ -1,9 +1,13 @@
+import logging
 from collections.abc import Generator
+from pathlib import Path
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def engine_connect_args(database_url: str) -> dict:
@@ -50,3 +54,25 @@ def init_db() -> None:
 
     if settings.database_url.startswith("sqlite"):
         Base.metadata.create_all(bind=engine)
+
+
+def prepare_storage() -> None:
+    """Create the SQLite catalogue, or migrate a Postgres database before serving.
+
+    A free Render web service has no persistent disk. SQLite disappears on restart.
+    Postgres pointed at by NAVIBOAT_DATABASE_URL keeps offers and bookings.
+    """
+    if settings.database_url.startswith("sqlite"):
+        if settings.environment == "production":
+            logger.warning(
+                "NaviBoat is using SQLite. A free web service disk is ephemeral: "
+                "offers and bookings disappear when the process restarts. "
+                "Set NAVIBOAT_DATABASE_URL to a Postgres database to keep them."
+            )
+        init_db()
+        return
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(config, "head")

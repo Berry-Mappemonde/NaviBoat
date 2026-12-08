@@ -131,6 +131,10 @@ def create_booking_with_escrow(
     offer = db.get(Offer, offer_id, with_for_update=True, populate_existing=True)
     if offer is None:
         raise OfferValidationError("Offer not found.")
+    if offer.price_on_request:
+        raise OfferValidationError(
+            "This offer is on request. It cannot be reserved until a price is published."
+        )
     if berths_reserved < 1:
         raise BerthCapacityError("At least one berth must be reserved.")
     if base_amount_cents is None:

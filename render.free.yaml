@@ -5,7 +5,11 @@
 # (Starter web, Starter private API, Basic Postgres). Create this one service by hand.
 #
 # Name the service naviboat-api so its URL is https://naviboat-api.onrender.com.
-# Omit NAVIBOAT_DATABASE_URL. Do not attach Postgres. SQLite plus the demo seed is enough.
+# A free web service has no persistent disk. SQLite is wiped on spin-down.
+# Set NAVIBOAT_DATABASE_URL in the dashboard to keep offers and bookings:
+# the internal URL of a Render Postgres Free database in this region, or a
+# Neon/Supabase TLS URL. Render Postgres Free expires 30 days after creation
+# and will not last through 18 Jan 2027. Do not put the URL in this file.
 # Type secret values in the Render dashboard. This file has no secret values.
 
 services:
@@ -32,6 +36,8 @@ services:
         value: alibaba/qwen3.8-flash
       - key: FORWARDED_ALLOW_IPS
         value: "*"
+      - key: NAVIBOAT_DATABASE_URL
+        sync: false
       - key: NAVIBOAT_JWT_SECRET
         sync: false
       - key: OTARI_API_KEY

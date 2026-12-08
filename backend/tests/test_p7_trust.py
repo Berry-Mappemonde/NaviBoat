@@ -115,7 +115,7 @@ def test_messages_are_private_and_route_replies_to_the_booked_counterpart(
 
 
 def test_reviews_require_completion_and_photos_are_private(client, db_session, actors):
-    booking, _, leg_id = _booking(db_session, actors, "offer-berry-leg-01")
+    booking, _, leg_id = _booking(db_session, actors, "offer-leg-med-modea")
     guest, host, other = (actors[key][1] for key in ("guest", "host", "other"))
     leg = db_session.get_one(VoyageLeg, leg_id)
     leg.arrival_eta = (utc_now() + timedelta(days=5)).replace(tzinfo=None)

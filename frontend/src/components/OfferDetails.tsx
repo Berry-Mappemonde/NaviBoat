@@ -39,7 +39,13 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
     <>
       <h2 data-testid="offer-details-title">{offer.title}</h2>
       <p className="meta">{t(`offerType.${offer.offer_type}`)} <LegalModeBadge mode={offer.legal_mode} /></p>
-      {offer.has_host === false && <p className="meta">{t("details.demoListing")}</p>}
+      {offer.catalog_kind === "example" && (
+        <p className="meta"><span className="badge" data-testid="example-badge">{t("badge.example")}</span></p>
+      )}
+      {offer.catalog_kind === "example" && <p className="meta">{t("details.demoListing")}</p>}
+      {offer.price_on_request && <p className="meta" data-testid="price-on-request">{t("price.onRequest")}</p>}
+      {offer.price_on_request && <p className="meta">{t("details.expeditionNote")}</p>}
+      {offer.price_source && <p className="meta" data-testid="price-source">{offer.price_source}</p>}
       {!offer.is_active && <p role="status">{t("details.inactive")}</p>}
       <p>{t(`details.product.${offer.offer_type}`)}</p>
       <p>{offer.description || t("details.noDescription")}</p>
@@ -66,7 +72,9 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
       <LegalModeNotice mode={offer.legal_mode} />
       {costSharing && (
         <dl className="facts">
-          <dt>{t("details.dailyCap")}</dt><dd>{money(offer.daily_cost_cap_per_person_cents, offer.currency)}</dd>
+          {offer.daily_cost_cap_per_person_cents != null && (
+            <><dt>{t("details.dailyCap")}</dt><dd>{money(offer.daily_cost_cap_per_person_cents, offer.currency)}</dd></>
+          )}
           <dt>{t("details.zeroProfit")}</dt><dd>{offer.zero_profit_acknowledged ? t("details.acknowledged") : t("details.unacknowledged")}</dd>
           <dt>{t("details.skipperShare")}</dt><dd>{offer.skipper_equal_share ? t("common.declared") : t("common.undeclared")}</dd>
         </dl>
@@ -79,7 +87,7 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
         {(!verification.nuc || !verification.insurance || verification.skipper === false) &&
           <li>{t("details.verificationIncomplete")}</li>}
       </ul>}
-      {!costSharing && (
+      {!costSharing && !offer.price_on_request && (
         <dl className="facts">
           <dt>{t("details.nuc")}</dt>
           <dd>{offer.nuc_flag === null ? t("common.undeclared") : offer.nuc_flag ? t("common.declared") : t("common.declaredAbsent")}</dd>
@@ -100,10 +108,10 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
       <div className="actions">
         {offer.is_active && offer.has_host && <button type="button" className="secondary"
           onClick={() => onMessage({ context: { offer_id: offer.id }, title: offer.title })}>{t("details.messageHost")}</button>}
-        {offer.is_active && !checkoutOpen &&
+        {offer.is_active && !offer.price_on_request && !checkoutOpen &&
           <button type="button" data-testid="open-checkout-button" onClick={() => setCheckoutOpen(true)}>{t("details.openCheckout")}</button>}
       </div>
-      {offer.is_active && checkoutOpen && <CheckoutPanel offer={offer} leg={leg} token={token} onMessage={onMessage} />}
+      {offer.is_active && !offer.price_on_request && checkoutOpen && <CheckoutPanel offer={offer} leg={leg} token={token} onMessage={onMessage} />}
     </>
   );
 }

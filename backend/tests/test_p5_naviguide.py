@@ -38,10 +38,12 @@ def test_partner_schedule_reconciliation_and_unmodified_postgis_coordinates(clie
     departures = [leg["departure_at"] for leg in legs]
     assert all(earlier < later for earlier, later in zip(departures, departures[1:], strict=False))
     assert all(leg["berths_total"] == 6 for leg in legs)
-    assert [leg["offer_id"] for leg in legs[:10]] == [
-        f"offer-berry-leg-{index:02d}" for index in range(1, 11)
+    assert [leg["offer_id"] for leg in legs] == [
+        f"offer-berry-leg-{index:02d}" for index in range(1, 17)
     ]
-    assert all(leg["offer_id"] is None for leg in legs[10:])
+    assert [leg["cabin_offer_id"] for leg in legs] == [
+        f"offer-berry-cabin-{index:02d}" for index in range(1, 17)
+    ]
     assert (
         voyage["total_distance_nm"],
         voyage["routed_distance_nm"],
@@ -134,6 +136,8 @@ def test_live_sync_is_get_only_and_falls_back_after_upstream_failure(
     first = voyage.legs[0]
     first.route = None
     first.berths_left = 2
+    first.offer.price_on_request = False
+    first.offer.daily_cost_cap_per_person_cents = 50000
     first.offer.base_amount_cents = 12345
     first.offer.origin_port_id = "port-brest"
     first.offer.dest_port_id = "port-las-palmas"

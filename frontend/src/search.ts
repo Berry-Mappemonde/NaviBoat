@@ -102,8 +102,9 @@ export function indexLegs(voyages: readonly Voyage[]) {
 }
 
 export function findOfferLeg(offer: Offer, legs: ReadonlyMap<string, VoyageLeg>) {
-  if (!offer.voyage_leg_id || (offer.offer_type !== "voyage_leg" && offer.offer_type !== "cabin")) return undefined;
-  const leg = legs.get(offer.voyage_leg_id);
+  const legId = offer.voyage_leg_id || offer.stage_leg_id;
+  if (!legId || (offer.offer_type !== "voyage_leg" && offer.offer_type !== "cabin")) return undefined;
+  const leg = legs.get(legId);
   return leg?.voyage_id === offer.voyage_id ? leg : undefined;
 }
 
@@ -136,6 +137,7 @@ export function filterOffers(
     if (!leg) return false;
     const departure = calendarDate(leg.departure_at);
     const arrival = calendarDate(leg.arrival_eta);
+    if (berths && offer.offer_type !== "voyage_leg") return false;
     return Boolean(departure && arrival && departure <= arrival &&
       (!start || arrival >= start) && (!end || departure <= end) &&
       (!berths || (leg.berths_left != null && Number.isSafeInteger(leg.berths_left) &&

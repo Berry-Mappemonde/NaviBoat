@@ -10,6 +10,7 @@ interface Props {
   offers: ReadonlyMap<string, Offer>;
   activeLegId: string | null;
   onSelectLeg: (leg: VoyageLeg) => void;
+  onSelectCabin: (leg: VoyageLeg) => void;
   detail?: VoyageLegDetail;
   detailStatus: ReactNode;
   offerDetails: ReactNode;
@@ -74,7 +75,7 @@ function LegDetail({ leg, ports }: { leg: VoyageLegDetail; ports: ReadonlyMap<st
   );
 }
 
-export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg, detail, detailStatus, offerDetails, tracker }: Props) {
+export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg, onSelectCabin, detail, detailStatus, offerDetails, tracker }: Props) {
   const { t, count, date } = useI18n();
   const degraded = voyage.degraded || detail?.degraded;
   return (
@@ -83,6 +84,7 @@ export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg,
       <p className="meta">
         {t("Departure {date} · Crew of {count}", { date: date(voyage.departure_date), count: count(voyage.crew_size) })}
       </p>
+      <p className="meta">{t("berry.boat")}</p>
       {degraded && <p className="voyage-status" role="status">
         <strong>{t("NAVIGUIDE degraded mode")}</strong>
         {detail?.degraded_reason || voyage.degraded_reason}
@@ -97,7 +99,7 @@ export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg,
       </dl>
       {tracker}
       <h3>{t("{count} voyage legs", { count: count(voyage.legs.length) })}</h3>
-      <p className="meta">{t("Demonstration itinerary with planned routes and sample berth inventory.")}</p>
+      <p className="meta">{t("NAVIGUIDE stages for the expedition Leopard 46. Crew places and cabins are on request.")}</p>
       <div className="leg-list">
         {voyage.legs.map(leg => {
           const offer = leg.offer_id ? offers.get(leg.offer_id) : undefined;
@@ -113,6 +115,10 @@ export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg,
                 {offer && <LegalModeBadge mode={offer.legal_mode} />}
                 {!leg.offer_id && <span className="meta">{t("No linked offer")}</span>}
               </button>
+              {leg.cabin_offer_id && (
+                <button type="button" className="secondary" data-testid={`berry-cabin-${leg.leg_index}`}
+                  onClick={() => onSelectCabin(leg)}>{t("berry.cabinOnStage")}</button>
+              )}
               {selected && (detail ? <LegDetail leg={detail} ports={ports} /> : detailStatus)}
               {selected && offerDetails}
             </div>

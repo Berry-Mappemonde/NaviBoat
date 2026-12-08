@@ -97,6 +97,11 @@ export const en = {
 
   "details.region": "Offer details",
   "details.close": "Close details",
+  "badge.example": "Example",
+  "price.onRequest": "On request",
+  "details.expeditionNote": "Expedition listing. Dates and ports come from the NAVIGUIDE route. No participation amount is published.",
+  "berry.boat": "Expedition boat · Leopard 46",
+  "berry.cabinOnStage": "Cabin on this stage",
   "details.demoListing": "Demonstration listing · estimated pricing and sample declarations.",
   "details.inactive": "This offer is inactive.",
   "details.product.bareboat": "Whole-boat rental. No skipper is supplied with this offer.",

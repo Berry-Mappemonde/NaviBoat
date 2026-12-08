@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const naviguide = "https://api.naviguide.fr";
-const demoOffer = "offer-berry-leg-01";
+const expeditionOffer = "offer-berry-leg-01";
+const demoOffer = "offer-leg-med-modea";
 const pixel = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jE2EAAAAASUVORK5CYII=", "base64",
 );
@@ -72,7 +73,7 @@ test("production CSP permits the map, keyless runtime, consent, quote and confir
   await page.getByLabel("Offer type").selectOption("voyage_leg");
   await page.getByLabel("Legal mode").selectOption("co_navigation");
   await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page.getByRole("region", { name: "Explore offers" }).getByText(/Berry-Mappemonde — leg 1 \(/))
+  await expect(page.getByRole("region", { name: "Explore offers" }).getByText(/Berry-Mappemonde — leg 1 crew berth/))
     .toBeVisible();
 
   await page.getByRole("button", { name: "Agentic Assistant", exact: true }).click();
@@ -82,7 +83,7 @@ test("production CSP permits the map, keyless runtime, consent, quote and confir
     response.url().endsWith("/api/agent/llm/chat/completions"));
   await send(page, "Search Mode A voyage legs");
   expect((await localCompletion).headers()["x-nsdeploy-llm-route"]).toBe("mock");
-  await expect(log.getByText(demoOffer, { exact: false })).toBeVisible();
+  await expect(log.getByText(expeditionOffer, { exact: false })).toBeVisible();
 
   await send(page, "Ask NAVIGUIDE for the published expedition summary");
   const contact = page.getByRole("dialog", { name: "Contact NAVIGUIDE?" });

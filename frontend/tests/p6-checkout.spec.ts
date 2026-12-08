@@ -64,13 +64,13 @@ test.beforeEach(async ({ page }) => {
 test("mobile co-navigation checkout reconciles the ship’s cash box", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const writes = bookingWrites(page);
-  const checkout = await openCheckout(page, process.env.P6_MODE_A_OFFER || "offer-berry-leg-03");
+  const checkout = await openCheckout(page, process.env.P6_MODE_A_OFFER || "offer-leg-med-modea");
   const quote = page.waitForResponse(response => response.url().includes(
-    "/api/pricing/preview?base_amount_cents=8400",
+    "/api/pricing/preview?base_amount_cents=7600",
   ) && response.ok());
   await checkout.getByLabel("Seats").fill("2");
   await quote;
-  await expect(checkout.getByText("€84.00", { exact: true })).toBeVisible();
+  await expect(checkout.getByText("€76.00", { exact: true })).toBeVisible();
 
   await page.route("**/api/bookings", async route => {
     await route.fetch();
@@ -105,7 +105,7 @@ test("mobile co-navigation checkout reconciles the ship’s cash box", async ({ 
   await expect(timeline.getByRole("status")).toContainText("Payout pending");
   await expect(cash.getByText("Skipper’s equal share")).toBeVisible();
   await expect(cash.getByText("Guest regularization refund")).toBeVisible();
-  await expect(cash.getByText("€84.00", { exact: true })).toBeVisible();
+  await expect(cash.getByText("€76.00", { exact: true })).toBeVisible();
   await confirmStep(page, checkout, writes, "Simulate payout");
   await expect(timeline.getByRole("status")).toContainText("Paid out");
   await expect(checkout.getByTestId("escrow-invoice-button")).toHaveCount(0);

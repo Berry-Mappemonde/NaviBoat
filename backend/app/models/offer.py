@@ -51,9 +51,24 @@ class Offer(Base):
     deposit_amount_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # expedition: real Berry stages, price unpublished. example: labelled illustration.
+    # publisher: an account created the row. The seed never rewrites these fields.
+    catalog_kind: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="publisher", server_default="publisher"
+    )
+    price_on_request: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    price_source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stage_leg_id: Mapped[str | None] = mapped_column(
+        ForeignKey("voyage_legs.id"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
-    voyage_leg: Mapped["VoyageLeg | None"] = relationship(back_populates="offer")
+    voyage_leg: Mapped["VoyageLeg | None"] = relationship(
+        back_populates="offer", foreign_keys=[voyage_leg_id]
+    )
+    stage_leg: Mapped["VoyageLeg | None"] = relationship(foreign_keys=[stage_leg_id], viewonly=True)
     cost_share_ledger: Mapped["CostShareLedger | None"] = relationship(
         back_populates="offer", uselist=False
     )
@@ -77,6 +92,8 @@ class Offer(Base):
 
     @property
     def checkout_base_amount_cents(self) -> int:
+        if self.price_on_request:
+            return 0
         if (
             self.legal_mode == LegalMode.co_navigation
             and self.daily_cost_cap_per_person_cents is not None

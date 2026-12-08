@@ -378,7 +378,7 @@ def _booking_post(client, path="/api/bookings", *, headers=None, **kwargs):
 
 def test_instant_book_requires_both_verifications(client, users):
     guest = users["guest"]
-    request = {"offer_id": "offer-berry-leg-03", "guest_name": "Display name"}
+    request = {"offer_id": "offer-leg-med-modea", "guest_name": "Display name"}
     anonymous = _data(_booking_post(client, json=request))
     assert anonymous["booking"]["status"] == "pending"
     escrow_id = anonymous["escrow"]["id"]

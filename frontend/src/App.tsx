@@ -210,9 +210,9 @@ function Marketplace() {
   const loadCompliance = useCallback((signal: AbortSignal) => fetchOfferCompliance(offerId!, signal), [offerId]);
   const detail = useRead(offerId ? loadOffer : null);
   const compliance = useRead(detail.data ? loadCompliance : null);
-  const priceOfferId = detail.data?.id;
-  const base = detail.data?.base_amount_cents;
-  const loadPrice = useMemo(() => priceOfferId && base !== undefined
+  const priceOfferId = detail.data && !detail.data.price_on_request ? detail.data.id : null;
+  const base = priceOfferId ? detail.data?.base_amount_cents ?? 0 : 0;
+  const loadPrice = useMemo(() => priceOfferId && base > 0
     ? (signal: AbortSignal) => fetchPricingCents(base, signal)
     : null, [priceOfferId, base]);
   const price = useRead(loadPrice);
@@ -236,8 +236,8 @@ function Marketplace() {
   );
 
   const showcaseLegs = berry.data?.legs ?? emptyLegs;
-  const selectedLeg = showcaseLegs.find(leg =>
-    offerId ? leg.offer_id === offerId : leg.id === location.legId);
+  const selectedLeg = showcaseLegs.find(leg => leg.id === location.legId)
+    ?? showcaseLegs.find(leg => offerId != null && (leg.offer_id === offerId || leg.cabin_offer_id === offerId));
   const activeLegId = selectedLeg?.id ?? null;
   const activeLegIndex = selectedLeg?.leg_index;
   const activeVoyageId = selectedLeg?.voyage_id;
@@ -252,7 +252,7 @@ function Marketplace() {
   const tracking = useRead(loadTracking, 30_000);
   const mapOffers = useMemo(() => {
     if (view === "explore") return visibleOffers;
-    const ids = new Set(showcaseLegs.map(leg => leg.offer_id));
+    const ids = new Set(showcaseLegs.flatMap(leg => [leg.offer_id, leg.cabin_offer_id]));
     return catalogue.filter(offer => ids.has(offer.id));
   }, [view, visibleOffers, catalogue, showcaseLegs]);
   const originId = detail.data
@@ -261,6 +261,8 @@ function Marketplace() {
   const selectOffer = useCallback((id: string) => navigate({ offerId: id, legId: null }), [navigate]);
   const selectLeg = useCallback((leg: VoyageLeg) =>
     navigate({ view: "berry", legId: leg.id, offerId: leg.offer_id }), [navigate]);
+  const selectCabin = useCallback((leg: VoyageLeg) =>
+    navigate({ view: "berry", legId: leg.id, offerId: leg.cabin_offer_id ?? null }), [navigate]);
 
   useEffect(() => {
     if (offerId && view === "explore") detailsRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -291,7 +293,8 @@ function Marketplace() {
           ports={portsById}
           compliance={compliance.data ? <StructuralCheck result={compliance.data} /> :
             <ReadStatus resource="resource.structuralCheck" {...compliance} />}
-          price={price.data ? <PriceBreakdown price={price.data} offer={detail.data} onRetry={price.retry} /> :
+          price={detail.data.price_on_request ? null
+            : price.data ? <PriceBreakdown price={price.data} offer={detail.data} onRetry={price.retry} /> :
             <ReadStatus resource="resource.pricePreview" retryLabel="price.retry" {...price} />}
         />
       ) : offerMissing ? (
@@ -362,7 +365,7 @@ function Marketplace() {
           ) : (
             berry.data ? (
               <BerryShowcase voyage={berry.data} ports={portsById} offers={offersById}
-                activeLegId={activeLegId} onSelectLeg={selectLeg}
+                activeLegId={activeLegId} onSelectLeg={selectLeg} onSelectCabin={selectCabin}
                 detail={legDetail.data} detailStatus={<ReadStatus resource="resource.legDetails" {...legDetail} />}
                 offerDetails={offerDetails}
                 tracker={tracking.data ? <VoyageTracker
