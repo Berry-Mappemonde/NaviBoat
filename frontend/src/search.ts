@@ -15,8 +15,10 @@ export const emptyFilters: Filters = {
   type: "", mode: "", skipper: "", area: "", start: "", end: "", berths: "",
 };
 
+export type MarketplaceView = "explore" | "berry" | "equipment";
+
 export interface LocationState {
-  view: "explore" | "berry";
+  view: MarketplaceView;
   offerId: string | null;
   legId: string | null;
   filters: Filters;
@@ -62,7 +64,8 @@ export function readLocation(search: string): LocationState {
   const type = params.get("type") ?? "";
   const mode = params.get("mode") ?? "";
   const skipper = params.get("skipper");
-  const view = params.get("view") === "berry" ? "berry" : "explore";
+  const requested = params.get("view");
+  const view: MarketplaceView = requested === "berry" || requested === "equipment" ? requested : "explore";
   const filters: Filters = {
     type: Object.hasOwn(offerTypeLabels, type) ? type as OfferType : "",
     mode: Object.hasOwn(legalModeLabels, mode) ? mode as LegalMode : "",
@@ -84,7 +87,7 @@ export function readLocation(search: string): LocationState {
 
 export function writeLocation(state: LocationState) {
   const params = new URLSearchParams();
-  if (state.view === "berry") params.set("view", state.view);
+  if (state.view !== "explore") params.set("view", state.view);
   if (state.offerId) params.set("offer", state.offerId);
   if (state.view === "berry" && state.legId) params.set("leg", state.legId);
   for (const [key, value] of Object.entries(state.filters)) {

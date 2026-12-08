@@ -1045,6 +1045,93 @@ button.secondary {
 
 .nav-count { font-variant-numeric: tabular-nums; }
 
+.equipment-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1.25rem;
+}
+
+.gear-layout {
+  display: grid;
+  gap: 1rem;
+  max-width: 72rem;
+  margin: 0 auto;
+}
+
+.gear-intro h2,
+.gear-panel h2,
+.gear-card h3 {
+  margin: 0 0 0.4rem;
+}
+
+.gear-columns {
+  display: grid;
+  gap: 1rem;
+}
+
+.gear-panel,
+.gear-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  min-width: 0;
+}
+
+.gear-card { margin-top: 0.75rem; }
+
+.gear-price {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+  margin: 0.35rem 0;
+}
+
+.affiliate-badge {
+  display: inline-block;
+  margin: 0.35rem 0;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  text-decoration: none;
+}
+
+.gear-banner {
+  border: 1px solid #8a6a2f;
+  background: #2a2416;
+  color: #f3e2b8;
+  border-radius: 0.6rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.gear-donate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+  margin-top: 0.75rem;
+}
+
+.gear-donate label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.gear-donate input {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  min-width: 8rem;
+}
+
+@media (min-width: 800px) {
+  .gear-columns { grid-template-columns: 1fr 1fr; align-items: start; }
+}
+
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .p7-dialog-header button { flex-shrink: 0; white-space: nowrap; }

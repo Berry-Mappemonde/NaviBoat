@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { AccountWorkspace } from "./components/AccountWorkspace";
 import { BerryShowcase } from "./components/BerryShowcase";
+import { ExpeditionGear } from "./components/ExpeditionGear";
 import { GuestBookingsDrawer } from "./components/GuestBookingsPanel";
 import { LanguageSwitch } from "./components/LanguageSwitch";
 import { useGuestBookings } from "./guestBookings";
@@ -316,6 +317,8 @@ function Marketplace() {
             data-testid="nav-explore" onClick={() => { setAccountOpen(false); navigate({ view: "explore", legId: null, offerId: null }); }}>{t("nav.explore")}</button>
           <button className={!accountOpen && view === "berry" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "berry" ? "page" : undefined}
             data-testid="nav-berry" onClick={() => { setAccountOpen(false); navigate({ view: "berry", legId: null, offerId: null }); }}>{t("nav.berry")}</button>
+          <button className={!accountOpen && view === "equipment" ? "" : "secondary"} type="button" aria-current={!accountOpen && view === "equipment" ? "page" : undefined}
+            data-testid="nav-gear" onClick={() => { setAccountOpen(false); navigate({ view: "equipment", legId: null, offerId: null }); }}>{t("nav.gear")}</button>
           <button className={accountOpen ? "" : "secondary"} aria-current={accountOpen ? "page" : undefined}
             type="button" data-testid="nav-account" onClick={openAccount}>{t("nav.account")}</button>
           <button className="secondary" type="button" aria-haspopup="dialog" data-testid="nav-messages"
@@ -341,7 +344,11 @@ function Marketplace() {
         onPublished={offer => {
           setAccountOpen(false);
           navigate({ view: "explore", offerId: offer.id, legId: null });
-        }} /> : <main className="layout">
+        }} /> : view === "equipment" ? (
+        <main className="equipment-page">
+          <ExpeditionGear />
+        </main>
+      ) : <main className="layout">
         <aside className="sidebar" aria-label={t("marketplace.label")}>
           {view === "explore" && offerDetails}
           {view === "explore" ? (
