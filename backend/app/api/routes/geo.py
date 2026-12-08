@@ -283,11 +283,6 @@ def vector_tile(
     if db.get_bind().dialect.name != "postgresql":
         return _mvt_response(sqlite_layer_tile(db, layer, z, x, y), if_none_match)
 
-    if layer == "eezs" and db.scalar(select(Eez.id).limit(1)) is None:
-        from app.services.eez_snapshot import snapshot_tile
-
-        return _mvt_response(snapshot_tile(z, x, y), if_none_match)
-
     public_filter = "AND areas.is_public AND areas.geom IS NOT NULL" if layer == "mpas" else ""
     if layer == "mpas" and not protectedseas_redistribution_enabled():
         public_filter += " AND COALESCE(areas.source, '') <> 'protectedseas'"
