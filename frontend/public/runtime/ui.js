@@ -547,6 +547,14 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
             badge.className = "ns-llmbadge error";
             badge.textContent = "LLM ERROR — not verified";
             badge.title = ev.error || "The configured LLM request failed.";
+          } else if (ev.rulesMode || ev.routeKind === "rules") {
+            badge.className = "ns-llmbadge mock";
+            badge.textContent = "Deterministic rules · $0 billed";
+            badge.title = "The Otari welcome credit is used up and the free-quota models did not answer. Nothing further is billed. Replies follow NaviBoat’s rules.";
+          } else if (ev.routeKind === "free") {
+            badge.className = "ns-llmbadge pending";
+            badge.textContent = `Free quota (${ev.respModel || "Otari"})`;
+            badge.title = "This reply uses a zero-price Otari model. Nothing is billed beyond the welcome credit.";
           } else if (ev.mock) {
             if (!engine.mockLLM) {
               routingViolation = true;

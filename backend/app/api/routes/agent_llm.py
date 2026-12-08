@@ -327,6 +327,133 @@ def tool_call(name: str, arguments: dict[str, str | int]) -> dict[str, Any]:
     }
 
 
+# Dollars NaviBoat may be charged after Otari's one-time welcome credit.
+# That credit can be spent. Nothing beyond it is: this path never tops up.
+BILLED_BEYOND_WELCOME_USD = 0
+WELCOME_ROUTE = "welcome"
+FREE_ROUTE = "free"
+RULES_ROUTE = "rules"
+RULES_MODEL = "naviboat-rules"
+RULES_NOTICE = (
+    "Deterministic rules mode. Mode règles déterministe. "
+    "Nothing is billed beyond the Otari welcome credit. "
+    "0 $ facturé au-delà du crédit d'accueil. "
+)
+_FREE_MODEL_LIMIT = 3
+_FREE_CACHE_SECONDS = 600
+_WELCOME_CREDIT_CLOSED = False
+_FREE_MODEL_CACHE: tuple[float, tuple[str, ...]] | None = None
+
+
+class ProviderStop(Exception):
+    """Otari refused the completion. The response body is not retained."""
+
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__("provider refused")
+        self.status = status
+        self.code = code
+
+
+class WelcomeCreditClosed(Exception):
+    """The priced model cannot continue without billing past the welcome credit."""
+
+
+def reset_welcome_credit() -> None:
+    """Forget a closed welcome credit. Tests use this; the process otherwise remembers."""
+    global _WELCOME_CREDIT_CLOSED, _FREE_MODEL_CACHE
+    _WELCOME_CREDIT_CLOSED = False
+    _FREE_MODEL_CACHE = None
+
+
+def welcome_credit_closed() -> bool:
+    return _WELCOME_CREDIT_CLOSED
+
+
+def close_welcome_credit() -> None:
+    global _WELCOME_CREDIT_CLOSED
+    _WELCOME_CREDIT_CLOSED = True
+
+
+def credit_exhausted(status: int, code: str) -> bool:
+    """True when another priced call would need funds beyond the welcome credit."""
+    if status == 402:
+        return True
+    return status == 403 and code == "budget_exceeded"
+
+
+def refusal_code(headers: httpx.Headers, raw: bytes) -> str:
+    header_value = headers.get("otari-error-code", "")
+    if isinstance(header_value, str):
+        named = header_value.strip().lower()
+        if named:
+            return named
+    try:
+        body = json.loads(raw)
+    except (ValueError, UnicodeError):
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    error = body.get("error")
+    if isinstance(error, dict):
+        found = error.get("code")
+        if isinstance(found, str):
+            return found.strip().lower()
+    code = body.get("code")
+    if isinstance(code, str):
+        return code.strip().lower()
+    detail = body.get("detail")
+    if isinstance(detail, dict):
+        found = detail.get("code")
+        if isinstance(found, str):
+            return found.strip().lower()
+    return ""
+
+
+def _zero_rate(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0
+
+
+def model_is_free_quota(item: object) -> bool:
+    """True when Otari prices the model at zero dollars on input and output."""
+    if not isinstance(item, dict):
+        return False
+    pricing = item.get("pricing")
+    rates = pricing if isinstance(pricing, dict) else item
+    if not isinstance(rates, dict):
+        return False
+    if not (
+        _zero_rate(rates.get("input_price_per_million"))
+        and _zero_rate(rates.get("output_price_per_million"))
+    ):
+        return False
+    tiers = rates.get("pricing_tiers")
+    if tiers is None:
+        tiers = item.get("pricing_tiers")
+    if not isinstance(tiers, list):
+        return True
+    for tier in tiers:
+        if not isinstance(tier, dict):
+            continue
+        for name in ("input_price_per_million", "output_price_per_million"):
+            value = tier.get(name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+                return False
+    return True
+
+
+def configured_free_models() -> tuple[str, ...]:
+    """Optional operator list. Empty means the catalog's zero-price models are used."""
+    raw = os.environ.get("NAVIBOAT_AGENT_FREE_MODELS", "").strip()
+    if not raw:
+        return ()
+    seen: list[str] = []
+    for part in raw.split(","):
+        model = part.strip()
+        if model and model not in seen:
+            seen.append(model)
+    return tuple(seen[:_FREE_MODEL_LIMIT])
+
+
 def publisher_key() -> str:
     """Server secret only. ``OTARI_API_KEY`` wins; the existing provider key is the alias."""
     otari = os.environ.get("OTARI_API_KEY", "").strip()
@@ -346,10 +473,68 @@ def provider_chat_url() -> str:
     return f"{base}{suffix}"
 
 
-async def provider_completion(payload: dict[str, Any], key: str) -> dict[str, Any]:
+def provider_models_url() -> str:
+    chat = provider_chat_url()
+    suffix = "/chat/completions"
+    if chat.endswith(suffix):
+        return f"{chat[: -len(suffix)]}/models"
+    return f"{chat.rstrip('/')}/models"
+
+
+async def _read_limited(upstream: httpx.Response, limit: int) -> bytes:
+    raw = bytearray()
+    async for chunk in upstream.aiter_bytes():
+        raw.extend(chunk)
+        if len(raw) > limit:
+            break
+    return bytes(raw)
+
+
+async def discover_free_models(key: str) -> tuple[str, ...]:
+    """Catalog ids priced at $0. A failed read bills nothing and yields no model."""
+    global _FREE_MODEL_CACHE
+    now = time.time()
+    if _FREE_MODEL_CACHE is not None and now < _FREE_MODEL_CACHE[0]:
+        return _FREE_MODEL_CACHE[1]
+    found: list[str] = []
+    try:
+        async with asyncio.timeout(10), httpx.AsyncClient(follow_redirects=False) as client:
+            response = await client.get(
+                provider_models_url(),
+                headers={"Authorization": f"Bearer {key}"},
+            )
+        if response.status_code == 200 and len(response.content) <= 2_000_000:
+            payload = response.json()
+            rows = payload.get("data") if isinstance(payload, dict) else None
+            if isinstance(rows, list):
+                for item in rows:
+                    if len(found) >= _FREE_MODEL_LIMIT:
+                        break
+                    if not isinstance(item, dict) or not model_is_free_quota(item):
+                        continue
+                    model_id = item.get("id")
+                    if isinstance(model_id, str) and model_id.strip() and model_id not in found:
+                        found.append(model_id.strip())
+    except (httpx.HTTPError, TimeoutError, ValueError, TypeError, UnicodeError):
+        return ()
+    cached = tuple(found)
+    _FREE_MODEL_CACHE = (now + (_FREE_CACHE_SECONDS if cached else 60), cached)
+    return cached
+
+
+async def free_quota_models(key: str) -> tuple[str, ...]:
+    configured = configured_free_models()
+    if configured:
+        return configured
+    return await discover_free_models(key)
+
+
+async def provider_completion(
+    payload: dict[str, Any], key: str, timeout: float = 30
+) -> dict[str, Any]:
     chunks = bytearray()
     async with (
-        asyncio.timeout(30),
+        asyncio.timeout(timeout),
         httpx.AsyncClient(follow_redirects=False) as client,
         client.stream(
             "POST",
@@ -358,6 +543,9 @@ async def provider_completion(payload: dict[str, Any], key: str) -> dict[str, An
             json=payload,
         ) as upstream,
     ):
+        if upstream.status_code in (402, 403, 404, 429):
+            raw = await _read_limited(upstream, 4096)
+            raise ProviderStop(upstream.status_code, refusal_code(upstream.headers, raw))
         upstream.raise_for_status()
         async for chunk in upstream.aiter_bytes():
             chunks.extend(chunk)
@@ -393,6 +581,51 @@ async def provider_completion(payload: dict[str, Any], key: str) -> dict[str, An
             for call in calls
         ]
     return {"message": normalized, "finish_reason": finish}
+
+
+async def complete_within_ceiling(
+    payload: dict[str, Any], key: str
+) -> tuple[dict[str, Any], str, str]:
+    """Spend the welcome credit, then zero-price models. Never request a top-up."""
+    priced = str(payload["model"])
+    if not welcome_credit_closed():
+        try:
+            choice = await provider_completion(payload, key)
+        except ProviderStop as stop:
+            if not credit_exhausted(stop.status, stop.code):
+                raise
+            close_welcome_credit()
+        else:
+            return choice, WELCOME_ROUTE, priced
+    for model in await free_quota_models(key):
+        if model == priced:
+            continue
+        attempt = {**payload, "model": model}
+        try:
+            choice = await provider_completion(attempt, key, timeout=12)
+        except (
+            ProviderStop,
+            httpx.HTTPError,
+            TimeoutError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+        ):
+            continue
+        return choice, FREE_ROUTE, model
+    raise WelcomeCreditClosed()
+
+
+def rules_choice(body: ModelRequest) -> dict[str, Any]:
+    message = offline_completion(body)
+    content = message.get("content")
+    if isinstance(content, str):
+        message = {**message, "content": RULES_NOTICE + content}
+    return {
+        "message": message,
+        "finish_reason": "tool_calls" if "tool_calls" in message else "stop",
+    }
 
 
 @router.post("/llm")
@@ -432,26 +665,35 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
         return quota_response(quota[1])
 
     key = publisher_key()
+    route = RULES_ROUTE
+    served_model = RULES_MODEL
+    choice: dict[str, Any] | None = None
     if key:
         try:
-            choice = await provider_completion(payload, key)
-        except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError):
+            choice, route, served_model = await complete_within_ceiling(payload, key)
+        except WelcomeCreditClosed:
+            choice = None
+        except (
+            ProviderStop,
+            httpx.HTTPError,
+            TimeoutError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+        ):
             return error(502, "upstream_unavailable", "NaviBoat’s AI provider is unavailable.")
-    else:
-        message = offline_completion(body)
-        choice = {
-            "message": message,
-            "finish_reason": "tool_calls" if "tool_calls" in message else "stop",
-        }
+    if choice is None:
+        choice = rules_choice(body)
+        route = RULES_ROUTE
+        served_model = RULES_MODEL
 
     message = choice["message"]
     completion = {
         "index": 0,
         "finish_reason": choice.get("finish_reason"),
     }
-    headers = {"Cache-Control": "no-store"}
-    if not key:
-        headers["X-Nsdeploy-LLM-Route"] = "mock"
+    headers = {"Cache-Control": "no-store", "X-Nsdeploy-LLM-Route": route}
     if body.stream:
         delta = {name: message[name] for name in ("content", "tool_calls") if name in message}
         if delta.get("tool_calls"):
@@ -459,7 +701,7 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
                 dict(call, index=index) for index, call in enumerate(delta["tool_calls"])
             ]
         result = {
-            "model": settings.agent_provider_model,
+            "model": served_model,
             "choices": [dict(completion, delta=delta)],
         }
         return Response(
@@ -468,7 +710,7 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
             headers=headers,
         )
     result = {
-        "model": settings.agent_provider_model,
+        "model": served_model,
         "choices": [dict(completion, message={**message, "role": "assistant"})],
     }
     return JSONResponse(result, headers=headers)

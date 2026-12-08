@@ -23,7 +23,14 @@ type StreamEvent = {
 type Assistant = {
   loadTop(): Promise<unknown>;
   streamTurn(input: string): AsyncIterable<StreamEvent>;
+  lastRoute?: string;
 };
+
+function ceilingLabel(route: string) {
+  if (route === "rules") return "Deterministic rules mode. $0 billed beyond the Otari welcome credit." as const;
+  if (route === "free") return "Free-quota Otari model. $0 billed beyond the welcome credit." as const;
+  return "Otari welcome credit, then a free-quota model, then deterministic rules. $0 is billed beyond the credit." as const;
+}
 type Settings = { key: string; model: string };
 type AssistantModule = {
   createAssistant(options: Settings & {
@@ -47,6 +54,7 @@ export function AgenticAssistant() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [consent, setConsent] = useState<ConsentPrompt>();
   const [mode, setMode] = useState(false);
+  const [route, setRoute] = useState("");
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<{ role: string; text: string }[]>([]);
@@ -74,6 +82,7 @@ export function AgenticAssistant() {
     settings.current = next;
     engine.current = undefined;
     setMode(Boolean(next.key));
+    setRoute("");
     setMessages([]);
     setLive("");
     setErrors([]);
@@ -120,6 +129,7 @@ export function AgenticAssistant() {
         }
         if (entry.error) addError(entry.error);
         if (entry.type === "turn.completed") {
+          setRoute(engine.current?.lastRoute || "");
           const answer = entry.result?.text.trim();
           if (answer) {
             setMessages(previous => [...previous.slice(-23), { role: "NaviBoat", text: redact(answer) }]);
@@ -149,7 +159,11 @@ export function AgenticAssistant() {
       aria-controls="naviboat-assistant" onClick={() => setOpen(value => !value)}>{t("Agentic Assistant")}</button>
     <section hidden={!open} id="naviboat-assistant" className="agent-panel" aria-label={t("Agentic Assistant")}>
       <div className="agent-toolbar">
-        <div><h2>{t("Agentic Assistant")}</h2><p>{mode ? t("Your Otari API key") : t("NaviBoat-funded inference")}</p></div>
+        <div>
+          <h2>{t("Agentic Assistant")}</h2>
+          <p>{mode ? t("Your Otari API key") : t("NaviBoat-funded inference")}</p>
+          {!mode && <p>{t(ceilingLabel(route))}</p>}
+        </div>
         <button type="button" className="secondary" aria-haspopup="dialog" disabled={busy}
           onClick={() => setSettingsOpen(true)}>{t("AI model settings")}</button>
         <button type="button" className="secondary" aria-label={t("Close assistant")}

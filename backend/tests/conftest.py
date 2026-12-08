@@ -74,6 +74,15 @@ def db_session():
             engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def _reset_otari_welcome_credit():
+    from app.api.routes import agent_llm
+
+    agent_llm.reset_welcome_credit()
+    yield
+    agent_llm.reset_welcome_credit()
+
+
 @pytest.fixture()
 def client(db_session):
     def _override():

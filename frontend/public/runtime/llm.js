@@ -9,6 +9,8 @@ function hostOf(url) {
 }
 
 export function isMockResponse(configuredMock, routeKind, model) {
+  // welcome, free and rules are publisher routes. They are not the nsDeploy mock.
+  if (routeKind === "welcome" || routeKind === "free" || routeKind === "rules") return false;
   return !!configuredMock || routeKind === "mock" || /neuro-san-mock/.test(model || "");
 }
 
@@ -150,7 +152,8 @@ export class LlmClient {
         toolCalls: result.toolCalls.map((t) => t.function.name),
         usage: result.usage,
         mock: respMock,
-        verifiedReal: !respMock && !!result.model,
+        rulesMode: routeKind === "rules",
+        verifiedReal: !respMock && routeKind !== "rules" && !!result.model,
         respModel: result.model,
         routeKind,
       });
