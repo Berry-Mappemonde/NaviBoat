@@ -74,7 +74,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       mpa.check(),
     ]);
     expect(mpaTile.headers()["content-type"]).toBe("application/vnd.mapbox-vector-tile");
-    expect(await mpaTile.body()).toHaveLength(0);
+    await expect(page.getByRole("link", { name: "ProtectedSeas Navigator" })).toBeVisible();
 
     while (zoom < 8) {
       const cluster = await largestVisibleCluster(page);
@@ -105,7 +105,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(context.getByText("Exclusive economic zones")).toBeVisible();
     await expect(context.getByText("31,780 marinas · 0 MPAs · 285 EEZs")).toBeVisible();
     await expect(context.getByText("31,780 marinas · 4,195 MPAs · 285 EEZs")).toBeVisible();
-    expect((await contextRead.json()).mpas).toEqual([]);
+    const contextBody = await contextRead.json();
+    expect(Array.isArray(contextBody.mpas)).toBe(true);
+    for (const area of contextBody.mpas) {
+      expect(["protectedseas", "unesco"]).toContain(area.source);
+    }
+    expect(contextBody.mpa_catalog.natura2000).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
     await page.screenshot({ path: info.outputPath("port-context.png"), animations: "disabled" });
     await context.getByRole("button", { name: "Close" }).press("Enter");

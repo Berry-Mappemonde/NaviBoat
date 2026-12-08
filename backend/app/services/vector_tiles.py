@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 EARTH_HALF = math.pi * 6378137.0
 MAX_LATITUDE = 85.0511287798066
 BUFFER_PIXELS = 64
-TileFeature = tuple[str, str, str, Any]
+TileFeature = tuple[Any, ...]
 
 
 def tile_frame(z: int, x: int, y: int) -> tuple[float, float, float]:
@@ -91,8 +91,10 @@ def render_tile(layer: str, z: int, x: int, y: int, features: list[TileFeature])
     pad = span * (BUFFER_PIXELS / EXTENT)
     clip = box(origin_x - pad, origin_y - span - pad, origin_x + span + pad, origin_y + pad)
     clip_min_x, clip_min_y, clip_max_x, clip_max_y = clip.bounds
-    encoded: list[tuple[str, str, str, list[list[tuple[int, int]]]]] = []
-    for feature_id, name, source_id, geom in features:
+    encoded: list[tuple[str, str, str, list[list[tuple[int, int]]], str]] = []
+    for feature in features:
+        feature_id, name, source_id, geom = feature[:4]
+        origin = feature[4] if len(feature) > 4 else ""
         if geom is None or geom.is_empty:
             continue
         min_x, min_y, max_x, max_y = geom.bounds
@@ -111,7 +113,7 @@ def render_tile(layer: str, z: int, x: int, y: int, features: list[TileFeature])
         for polygon in polygons:
             rings.extend(_pixel_rings(polygon, origin_x, origin_y, span))
         if rings:
-            encoded.append((feature_id, name, source_id, rings))
+            encoded.append((feature_id, name, source_id, rings, str(origin or "")))
     encoded.sort(key=lambda item: item[0])
     return encode_mvt(layer, encoded)
 
@@ -135,16 +137,28 @@ def sqlite_layer_tile(db: Session, layer: str, z: int, x: int, y: int) -> bytes:
         from app.services.eez_snapshot import snapshot_tile
 
         return snapshot_tile(z, x, y)
+    if (
+        layer == "mpas"
+        and db.scalar(select(Mpa.id).where(Mpa.is_public.is_(True)).limit(1)) is None
+    ):
+        from app.services.mpa_snapshot import snapshot_tile as mpa_tile
+
+        return mpa_tile(z, x, y)
 
     features: list[TileFeature] = []
     rows: list[Eez | Mpa]
     if layer == "mpas":
-        rows = list(db.scalars(select(Mpa).where(Mpa.is_public.is_(True))))
+        rows = [
+            row
+            for row in db.scalars(select(Mpa).where(Mpa.is_public.is_(True)))
+            if not row.contour_withheld
+        ]
     else:
         rows = list(db.scalars(select(Eez)))
     for row in rows:
         geom = _load_wkt(row.geom)
         if geom is None:
             continue
-        features.append((row.id, row.name, row.source_id, to_mercator(geom)))
+        origin = row.source if isinstance(row, Mpa) else ""
+        features.append((row.id, row.name, row.source_id, to_mercator(geom), origin))
     return render_tile(layer, z, x, y, features)

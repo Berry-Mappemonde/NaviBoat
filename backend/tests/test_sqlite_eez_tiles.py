@@ -141,11 +141,16 @@ def test_inland_point_is_outside_every_eez():
     assert eezs_at(2.4, 46.6) == []
 
 
-def test_empty_mpa_tile_is_not_a_postgis_error(client):
+def test_empty_mpa_table_uses_the_snapshot_on_sqlite(client, db_session):
     response = client.get("/api/geo/tiles/mpas/0/0/0.mvt")
     assert response.status_code == 200
     assert response.headers["content-type"] == MVT
-    assert response.content == b""
+    if _postgres(db_session):
+        assert response.content == b""
+        return
+    assert b"mpas" in response.content
+    assert b"Gulf of Porto" in response.content
+    assert 100 < len(response.content) < 500_000
 
 
 def test_sqlite_snapshot_serves_lorient_and_a_world_tile(client, db_session):
@@ -153,7 +158,12 @@ def test_sqlite_snapshot_serves_lorient_and_a_world_tile(client, db_session):
         empty = client.get("/api/geo/tiles/eezs/0/0/0.mvt")
         assert empty.status_code == 200
         assert empty.content == b""
-        assert client.get("/api/geo/ports/port-lorient/context").json()["eezs"] == []
+        lorient = client.get("/api/geo/ports/port-lorient/context").json()
+        assert lorient["eezs"] == []
+        assert lorient["mpas"] == []
+        assert lorient["mpa_catalog"]["protectedseas"] == 32857
+        assert lorient["mpa_catalog"]["protectedseas_without_contour"] == 2038
+        assert lorient["mpa_catalog"]["unesco"] == 50
         return
 
     world = client.get("/api/geo/tiles/eezs/0/0/0.mvt")
@@ -175,7 +185,16 @@ def test_sqlite_snapshot_serves_lorient_and_a_world_tile(client, db_session):
     lorient = client.get("/api/geo/ports/port-lorient/context")
     assert lorient.status_code == 200
     body = lorient.json()
-    assert body["mpas"] == []
+    lorient_mpas = body["mpas"]
+    assert any(area["name"] == "Rade de Lorient" for area in lorient_mpas)
+    assert {area["source"] for area in lorient_mpas} == {"protectedseas"}
+    assert all(area["contour_withheld"] is False for area in lorient_mpas)
+    assert body["mpa_catalog"] == {
+        "protectedseas": 32857,
+        "protectedseas_without_contour": 2038,
+        "unesco": 50,
+        "natura2000": 0,
+    }
     assert [
         (zone["id"], zone["name"], zone["sovereignty"], zone["jurisdiction"], zone["source_id"])
         for zone in body["eezs"]
@@ -184,4 +203,10 @@ def test_sqlite_snapshot_serves_lorient_and_a_world_tile(client, db_session):
 
     brest = client.get("/api/geo/ports/port-brest/context").json()
     assert [zone["name"] for zone in brest["eezs"]] == ["French Exclusive Economic Zone"]
-    assert brest["mpas"] == []
+    assert [area["name"] for area in brest["mpas"]] == [
+        "Presqu'Ile de Crozon",
+        "Rade de Brest : Baie de Daoulas, Anse de Poulmic",
+        "Rade de Brest, estuaire de l'Aulne",
+    ]
+    assert {area["source"] for area in brest["mpas"]} == {"protectedseas"}
+    assert all(area["contour_withheld"] is False for area in brest["mpas"])
