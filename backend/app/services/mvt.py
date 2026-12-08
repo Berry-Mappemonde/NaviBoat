@@ -81,7 +81,7 @@ def _feature(tags: list[int], commands: list[int]) -> bytes:
 
 def encode_mvt(
     layer: str,
-    features: list[tuple[str, str, str, list[Ring]]],
+    features: list[tuple[str, str, str, list[Ring], str]],
 ) -> bytes:
     """Encode polygon features as one named layer. Returns an empty tile when nothing remains."""
     keys: list[str] = []
@@ -106,7 +106,7 @@ def encode_mvt(
         return index
 
     bodies: list[bytes] = []
-    for feature_id, name, source_id, rings in features:
+    for feature_id, name, source_id, rings, origin in features:
         commands = _commands(rings)
         if not commands:
             continue
@@ -118,6 +118,8 @@ def encode_mvt(
             key_id("source_id"),
             value_id(source_id),
         ]
+        if origin:
+            tags.extend((key_id("source"), value_id(origin)))
         bodies.append(_feature(tags, commands))
     if not bodies:
         return b""

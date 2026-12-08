@@ -75,6 +75,8 @@ def _recompute_port_mpa_sqlite(session: Session, computed_at) -> int:
     ports = session.scalars(select(Port)).all()
     poly_by_id: dict[str, Any] = {}
     for mpa in mpas:
+        if mpa.geom is None:
+            continue
         wkt = mpa.geom if isinstance(mpa.geom, str) else str(mpa.geom)
         if wkt.upper().startswith(("POLYGON", "MULTI")):
             poly_by_id[mpa.id] = wkt_loads(wkt)

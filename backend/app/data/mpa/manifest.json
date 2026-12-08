@@ -1,0 +1,24 @@
+{
+  "protectedseas": {
+    "areas": 0,
+    "drawn": 0,
+    "without_contour": 0,
+    "public_redistribution": false,
+    "scope": "No ProtectedSeas geometry, attribute cache, or API response is published in this repository. PROTECTEDSEAS_PUBLIC_REDISTRIBUTION defaults to false. Set it true only for private internal use, which still does not commit Navigator data.",
+    "client": "Berry-Mappemonde/BLUE-INTELLIGENCE-APP backend/app/clients/protectedseas.py @ 8164fd47edcaa2168b5758e319658a1caf5a3d06 (pull request #5, BM-14)",
+    "attribution": "ProtectedSeas Navigator",
+    "attribution_url": "https://navigatormap.org"
+  },
+  "unesco": {
+    "areas": 50,
+    "attribution": "UNESCO World Heritage Marine Sites (v02, 2023)",
+    "attribution_url": "https://doi.org/10.14284/592",
+    "licence": "CC BY 4.0",
+    "publisher": "Flanders Marine Institute (VLIZ) / Marine Regions"
+  },
+  "natura2000": {
+    "areas": 0,
+    "integrated": false,
+    "licence": "Not integrated. On 7 December 2026 the EEA Natura 2000 dataset pages (datahub, sdi.eea.europa.eu, marine.discomap.eea.europa.eu) answered HTTP 503, “Temporary disruption to European Environment Agency online services”. EUR-Lex returned an AWS WAF challenge instead of the directive text. The EEA legal notice (https://www.eea.europa.eu/en/legal-notice, modified 2026-07-02) publishes EEA-owned website content under CC BY 4.0 unless a dataset states other conditions, and it excludes third-party copyright. That notice does not identify a redistribution licence for the marine Natura 2000 geometries, so they are not included."
+  }
+}
