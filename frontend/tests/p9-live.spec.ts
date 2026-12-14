@@ -82,7 +82,7 @@ test("production CSP permits the map, keyless runtime, consent, quote and confir
   const localCompletion = page.waitForResponse(response =>
     response.url().endsWith("/api/agent/llm/chat/completions"));
   await send(page, "Search Mode A voyage legs");
-  expect((await localCompletion).headers()["x-nsdeploy-llm-route"]).toBe("mock");
+  expect((await localCompletion).headers()["x-nsdeploy-llm-route"]).toBe("rules");
   await expect(log.getByText(expeditionOffer, { exact: false })).toBeVisible();
 
   await send(page, "Ask NAVIGUIDE for the published expedition summary");

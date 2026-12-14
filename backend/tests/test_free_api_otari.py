@@ -34,6 +34,7 @@ def test_eu_otari_and_static_origin_are_defaults(monkeypatch):
     assert fresh.agent_ip_minute_requests == 20
     assert fresh.agent_ip_day_requests == 150
     assert fresh.agent_day_requests == 1000
+    assert agent_llm.BILLED_BEYOND_WELCOME_USD == 0
 
 
 def test_provider_chat_url_accepts_base_or_full_path(monkeypatch):
@@ -69,9 +70,13 @@ def test_keyless_request_stays_on_the_deterministic_fallback(client, monkeypatch
         "/api/agent/llm", json={**MESSAGES, "stream": False}, headers={"Origin": STATIC_ORIGIN}
     )
     assert response.status_code == 200
-    assert response.headers["x-nsdeploy-llm-route"] == "mock"
+    assert response.headers["x-nsdeploy-llm-route"] == "rules"
     assert response.headers["access-control-allow-origin"] == STATIC_ORIGIN
-    assert "Offline assistant" in response.json()["choices"][0]["message"]["content"]
+    content = response.json()["choices"][0]["message"]["content"]
+    assert "Deterministic rules mode" in content
+    assert "Mode règles déterministe" in content
+    assert "0 $ facturé au-delà du crédit d'accueil" in content
+    assert "Offline assistant" in content
 
 
 def test_browser_authorization_is_not_forwarded(client, monkeypatch):
@@ -103,6 +108,7 @@ def test_browser_authorization_is_not_forwarded(client, monkeypatch):
 
     accepted = client.post("/api/agent/llm/chat/completions", json={**MESSAGES, "stream": False})
     assert accepted.status_code == 200
+    assert accepted.headers["x-nsdeploy-llm-route"] == "welcome"
     assert "Provider ready" in accepted.text
     upstream = seen[0]
     assert upstream.headers["authorization"] == "Bearer synthetic-otari-key"
@@ -207,3 +213,171 @@ def test_untrusted_forwarded_for_does_not_choose_the_quota_bucket(client, monkey
         ).status_code
         == 429
     )
+
+
+def test_only_zero_price_models_count_as_free_quota():
+    free = {
+        "id": "quota/free-model",
+        "pricing": {"input_price_per_million": 0, "output_price_per_million": 0},
+    }
+    priced = {
+        "id": "paid/model",
+        "pricing": {"input_price_per_million": 0, "output_price_per_million": 0.2},
+    }
+    tiered = {
+        "id": "quota/tiered",
+        "pricing": {
+            "input_price_per_million": 0,
+            "output_price_per_million": 0,
+            "pricing_tiers": [{"output_price_per_million": 1}],
+        },
+    }
+    assert agent_llm.model_is_free_quota(free) is True
+    assert agent_llm.model_is_free_quota(priced) is False
+    assert agent_llm.model_is_free_quota(tiered) is False
+    assert agent_llm.model_is_free_quota({"id": "unpriced"}) is False
+
+
+def _install_provider(monkeypatch, handler):
+    signature = httpx.AsyncClient
+    monkeypatch.setattr(
+        agent_llm.httpx,
+        "AsyncClient",
+        lambda **kwargs: signature(transport=httpx.MockTransport(handler), **kwargs),
+    )
+
+
+def test_exhausted_welcome_credit_falls_back_to_a_free_model(client, monkeypatch):
+    _open_ingress(monkeypatch)
+    monkeypatch.delenv("NAVIBOAT_AGENT_FREE_MODELS", raising=False)
+    monkeypatch.setenv("OTARI_API_KEY", "synthetic-otari-key")
+    monkeypatch.setattr(settings, "agent_provider_key", SecretStr("fallback-provider-key"))
+    monkeypatch.setattr(settings, "agent_provider_url", "https://eu.api.otari.ai/api/v1")
+    seen = []
+
+    def provider(request):
+        seen.append(request)
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "paid/model",
+                            "pricing": {
+                                "input_price_per_million": 1,
+                                "output_price_per_million": 2,
+                            },
+                        },
+                        {
+                            "id": "quota/free-model",
+                            "pricing": {
+                                "input_price_per_million": 0,
+                                "output_price_per_million": 0,
+                            },
+                        },
+                    ]
+                },
+            )
+        body = json.loads(request.content)
+        if body["model"] == "alibaba/qwen3.8-flash":
+            return httpx.Response(
+                402,
+                headers={"Otari-Error-Code": "insufficient_funds"},
+                json={
+                    "error": {
+                        "code": "insufficient_funds",
+                        "message": "Add funds",
+                        "billing_url": "https://otari.ai/billing",
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Free quota ready"}, "finish_reason": "stop"}]
+            },
+        )
+
+    _install_provider(monkeypatch, provider)
+    refused = client.post(
+        "/api/agent/llm", json=MESSAGES, headers={"Authorization": "Bearer visitor-secret"}
+    )
+    assert refused.status_code == 400
+    assert seen == []
+    assert "visitor-secret" not in refused.text
+
+    accepted = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    assert accepted.status_code == 200
+    assert accepted.headers["x-nsdeploy-llm-route"] == "free"
+    assert accepted.json()["model"] == "quota/free-model"
+    assert accepted.json()["choices"][0]["message"]["content"] == "Free quota ready"
+    assert "billing_url" not in accepted.text
+    assert "visitor-secret" not in accepted.text
+    assert "synthetic-otari-key" not in accepted.text
+    urls = [str(request.url) for request in seen]
+    assert urls == [
+        "https://eu.api.otari.ai/api/v1/chat/completions",
+        "https://eu.api.otari.ai/api/v1/models",
+        "https://eu.api.otari.ai/api/v1/chat/completions",
+    ]
+    assert all(request.headers["authorization"] == "Bearer synthetic-otari-key" for request in seen)
+    assert json.loads(seen[2].content)["model"] == "quota/free-model"
+    assert "billing" not in urls[1]
+
+    seen.clear()
+    again = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    assert again.headers["x-nsdeploy-llm-route"] == "free"
+    assert [json.loads(request.content)["model"] for request in seen] == ["quota/free-model"]
+    assert agent_llm.welcome_credit_closed() is True
+
+
+def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
+    _open_ingress(monkeypatch)
+    monkeypatch.setenv("OTARI_API_KEY", "synthetic-otari-key")
+    monkeypatch.setenv("NAVIBOAT_AGENT_FREE_MODELS", "quota/free-model")
+    monkeypatch.setattr(settings, "agent_provider_url", "https://eu.api.otari.ai/api/v1")
+    seen = []
+
+    def provider(request):
+        seen.append(json.loads(request.content)["model"])
+        body = json.loads(request.content)
+        if body["model"] == "alibaba/qwen3.8-flash":
+            return httpx.Response(402, json={"error": {"code": "insufficient_funds"}})
+        return httpx.Response(429, json={"error": {"code": "upstream_rate_limited"}})
+
+    _install_provider(monkeypatch, provider)
+    response = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    assert response.status_code == 200
+    assert response.headers["x-nsdeploy-llm-route"] == "rules"
+    assert response.json()["model"] == "naviboat-rules"
+    content = response.json()["choices"][0]["message"]["content"]
+    assert "Deterministic rules mode" in content
+    assert "Mode règles déterministe" in content
+    assert "Offline assistant" in content
+    assert "synthetic-otari-key" not in response.text
+    assert seen == ["alibaba/qwen3.8-flash", "quota/free-model"]
+
+    seen.clear()
+    follow = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    assert follow.headers["x-nsdeploy-llm-route"] == "rules"
+    assert seen == ["quota/free-model"]
+
+
+def test_provider_outage_does_not_close_the_welcome_credit(client, monkeypatch):
+    _open_ingress(monkeypatch)
+    monkeypatch.setenv("OTARI_API_KEY", "synthetic-otari-key")
+    monkeypatch.setenv("NAVIBOAT_AGENT_FREE_MODELS", "quota/free-model")
+    seen = []
+
+    def provider(request):
+        seen.append(json.loads(request.content)["model"])
+        return httpx.Response(503, text="upstream detail synthetic-otari-key")
+
+    _install_provider(monkeypatch, provider)
+    response = client.post("/api/agent/llm", json=MESSAGES)
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert "synthetic-otari-key" not in response.text
+    assert seen == ["alibaba/qwen3.8-flash"]
+    assert agent_llm.welcome_credit_closed() is False

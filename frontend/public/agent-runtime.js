@@ -90,11 +90,17 @@ async function chat(llm, trace, request, signal) {
       ));
     }
     if (!response.body) throw new Error("The AI router returned no response body.");
+    const routeKind = response.headers.get("X-Nsdeploy-LLM-Route") || "";
     const result = await llm._readSse(response, request.onContentDelta, span, signal);
     if (!result.finishReason || result.finishReason === "length") {
       throw new Error("The AI router returned an incomplete response.");
     }
-    trace.end(span, { finishReason: result.finishReason });
+    trace.end(span, {
+      finishReason: result.finishReason,
+      routeKind,
+      rulesMode: routeKind === "rules",
+      respModel: result.model,
+    });
     return result;
   } catch (error) {
     const visible = ProviderError.friendly(error, llm.baseUrl);
@@ -225,7 +231,9 @@ export function createAssistant({ key, model, confirmPeer, reportOutcome, report
     modelOverride: key ? model : "" });
   engine.onConsent = async info => await confirmPeer?.(info) === "allow" ? "allow" : "decline";
   engine.reportOutcome = reportOutcome;
+  engine.lastRoute = "";
   engine.trace.addEventListener("event", ({ detail }) => {
+    if (detail.kind === "model_call" && detail.routeKind) engine.lastRoute = detail.routeKind;
     if (detail.kind === "composition_skip" || detail.error?.startsWith("composition cycle")) {
       reportIssue("Composition cycle refused. That network was already visited in this request.");
     } else if (detail.kind === "composition_limit") {
