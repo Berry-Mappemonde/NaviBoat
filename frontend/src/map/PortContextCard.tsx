@@ -12,7 +12,7 @@ interface Props {
 }
 
 export function PortContextCard({ selected, context, stats, status, onClose }: Props) {
-  const { t } = useI18n();
+  const { t, count } = useI18n();
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -30,8 +30,17 @@ export function PortContextCard({ selected, context, stats, status, onClose }: P
       {context && <>
         <h3>{t("port.mpas")}</h3>
         {context.mpas.length ? <ul>
-          {context.mpas.map(area => <li key={area.id}>{area.name}</li>)}
+          {context.mpas.map(area => <li key={area.id}>
+            <strong>{area.name}</strong>
+            {area.source && <div>{t(area.source === "unesco" ? "map.credit.unesco" : "map.credit.protectedseas")}</div>}
+            {area.contour_withheld && <div>{t("port.contourWithheld")}</div>}
+          </li>)}
         </ul> : <p>{t("port.noMpas")}</p>}
+        {context.mpa_catalog && <p>{t("port.mpaCatalog", {
+          protectedseas: count(context.mpa_catalog.protectedseas),
+          without: count(context.mpa_catalog.protectedseas_without_contour),
+          unesco: count(context.mpa_catalog.unesco),
+        })}</p>}
         <h3>{t("port.eezs")}</h3>
         {context.eezs.length ? <ul>
           {context.eezs.map(area => <li key={area.id}>

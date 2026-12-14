@@ -26,6 +26,8 @@ ignore = ["B008", "UP042"]
 
 [tool.ruff.format]
 quote-style = "double"
+# Copied unchanged: blob a75bd314a312de269237f034846d6c648a15addc and credits 925fcc3657c042d10747e8e0b5cd4e5b00ac70a0.
+exclude = ["app/clients/protectedseas.py", "app/clients/credits.py"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -40,6 +42,11 @@ check_untyped_defs = true
 no_implicit_optional = true
 show_error_codes = true
 plugins = []
+
+[[tool.mypy.overrides]]
+module = ["app.clients.protectedseas", "app.clients.credits"]
+ignore_errors = true
+follow_imports = "silent"
 
 [[tool.mypy.overrides]]
 module = [

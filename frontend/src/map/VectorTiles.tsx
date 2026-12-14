@@ -42,11 +42,12 @@ class PolygonTiles extends L.GridLayer {
       if (!layer || !ctx || controller.signal.aborted) return;
 
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.strokeStyle = styles[this.layerName].stroke;
-      ctx.fillStyle = styles[this.layerName].fill;
       for (let index = 0; index < layer.length; index++) {
         const feature = layer.feature(index);
         if (feature.type !== 3) continue;
+        const unesco = this.layerName === "mpas" && feature.properties.source === "unesco";
+        ctx.strokeStyle = unesco ? "#e2b657" : styles[this.layerName].stroke;
+        ctx.fillStyle = unesco ? "rgba(226, 182, 87, 0.38)" : styles[this.layerName].fill;
         const scale = size.x / feature.extent;
         ctx.beginPath();
         for (const ring of feature.loadGeometry()) {
