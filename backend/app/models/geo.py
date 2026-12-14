@@ -31,8 +31,13 @@ class Mpa(Base):
     source_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(512), nullable=False)
     source_version: Mapped[str] = mapped_column(String(64), nullable=False)
-    geom: Mapped[Any] = mapped_column(WktGeometry("MULTIPOLYGON", srid=4326), nullable=False)
+    # Null when the publisher retains the contour. Attributes stay on the row.
+    geom: Mapped[Any | None] = mapped_column(WktGeometry("MULTIPOLYGON", srid=4326), nullable=True)
     properties_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="blue-intelligence", server_default="blue-intelligence"
+    )
+    contour_withheld: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     is_public: Mapped[bool] = mapped_column(default=False, server_default=false())
 
