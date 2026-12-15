@@ -3,6 +3,7 @@
 import hashlib
 
 import pytest
+from app.api.routes.agent_llm import ModelRequest, rules_choice
 from app.offer_catalogue import (
     CATALOGUE_PATH,
     PINNED_SHA256,
@@ -83,3 +84,31 @@ def test_an_empty_seed_copy_names_both_languages(monkeypatch):
     reply = pinned_search_reply("Search offers")
     assert reply is not None
     assert "No matching records. Aucun enregistrement correspondant." in reply
+
+
+def _search_body(*tool_names: str) -> ModelRequest:
+    return ModelRequest(
+        model="browser-model",
+        messages=[{"role": "user", "content": "Search offers"}],
+        tools=[
+            {"type": "function", "function": {"name": name, "parameters": {}}}
+            for name in tool_names
+        ],
+        stream=False,
+    )
+
+
+def test_a_live_search_tool_stays_ahead_of_the_seed_copy():
+    choice = rules_choice(_search_body("website_search_offers"), pinned_catalogue=True)
+    message = choice["message"]
+    assert message["tool_calls"][0]["function"]["name"] == "website_search_offers"
+    assert "offer-berry-leg-01" not in message["tool_calls"][0]["function"]["arguments"]
+
+
+def test_a_checksum_mismatch_keeps_the_deterministic_reply(monkeypatch):
+    monkeypatch.setattr("app.offer_catalogue.PINNED_SHA256", "0" * 64)
+    choice = rules_choice(_search_body(), pinned_catalogue=True)
+    content = choice["message"]["content"]
+    assert "offer-berry-leg-01" not in content
+    assert "Offline assistant" in content
+    assert "catalogue en ligne" not in content

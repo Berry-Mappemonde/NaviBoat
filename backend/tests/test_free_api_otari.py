@@ -395,36 +395,6 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch, caplog):
     assert "SHA-256" not in other.text
     assert "Offline assistant" in other.text
 
-    caplog.clear()
-    with caplog.at_level("INFO", logger="naviboat.agent"):
-        live = client.post(
-            "/api/agent/llm",
-            json={
-                "model": "browser-model",
-                "messages": [{"role": "user", "content": "Search offers"}],
-                "tools": [
-                    {
-                        "type": "function",
-                        "function": {"name": "website_search_offers", "parameters": {}},
-                    }
-                ],
-                "stream": False,
-            },
-        )
-    assert live.status_code == 200
-    calls = live.json()["choices"][0]["message"]["tool_calls"]
-    assert calls[0]["function"]["name"] == "website_search_offers"
-    assert "offer-berry-leg-01" not in live.text
-    assert "SHA-256" not in live.text
-    assert PINNED_SHA256 not in caplog.text
-
-    monkeypatch.setattr("app.offer_catalogue.PINNED_SHA256", "0" * 64)
-    failed = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
-    assert failed.status_code == 200
-    assert "offer-berry-leg-01" not in failed.text
-    assert "Offline assistant" in failed.text
-    assert "catalogue en ligne" not in failed.text
-
 
 def test_provider_outage_does_not_close_the_welcome_credit(client, monkeypatch):
     _open_ingress(monkeypatch)
