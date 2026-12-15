@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import re
 import time
@@ -21,9 +22,10 @@ from app.api.deps import DbSession
 from app.client_ip import client_address
 from app.config import settings
 from app.models.agent import AgentQuota
-from app.offer_catalogue import offer_search_filters, signed_search_reply
+from app.offer_catalogue import PINNED_SHA256, offer_search_filters, pinned_search_reply
 from app.publisher_quota import quota_response
 
+logger = logging.getLogger("naviboat.agent")
 router = APIRouter(prefix="/agent", tags=["agent"])
 MAX_BODY_BYTES = 64 * 1024
 MAX_PROVIDER_BYTES = 256 * 1024
@@ -264,7 +266,7 @@ def offline_completion(body: ModelRequest) -> dict[str, Any]:
     available = {tool.function.name for tool in body.tools}
     tail = body.messages[-1]
     turn = max((i for i, item in enumerate(body.messages) if item.role == "user"), default=0)
-    prompt = (body.messages[turn].content or "").strip()
+    prompt = _user_prompt(body)
     text = prompt.lower()
     if text.startswith(("get offer ", "quote ", "reserve demo ", "check compliance ")):
         step = offline_offer_step(body.messages[turn:], available, prompt, tail)
@@ -610,9 +612,21 @@ async def complete_within_ceiling(
     raise WelcomeCreditClosed()
 
 
-def rules_choice(body: ModelRequest, *, signed_catalogue: bool = False) -> dict[str, Any]:
-    grounded = signed_search_reply(_user_prompt(body)) if signed_catalogue else None
-    message = {"content": grounded} if grounded is not None else offline_completion(body)
+def _search_action_missing(body: ModelRequest) -> bool:
+    """True when this offer search cannot call the live site action."""
+    if offer_search_filters(_user_prompt(body).lower()) is None:
+        return False
+    available = {tool.function.name for tool in body.tools}
+    return "offers_specialist" not in available and "website_search_offers" not in available
+
+
+def rules_choice(body: ModelRequest, *, pinned_catalogue: bool = False) -> dict[str, Any]:
+    message = offline_completion(body)
+    if pinned_catalogue and _search_action_missing(body):
+        grounded = pinned_search_reply(_user_prompt(body))
+        if grounded is not None:
+            logger.info("local offer catalogue checksum %s", PINNED_SHA256)
+            message = {"content": grounded}
     content = message.get("content")
     if isinstance(content, str):
         message = {**message, "content": RULES_NOTICE + content}
@@ -662,13 +676,13 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
     route = RULES_ROUTE
     served_model = RULES_MODEL
     choice: dict[str, Any] | None = None
-    signed_catalogue = False
+    pinned_catalogue = False
     if key:
         try:
             choice, route, served_model = await complete_within_ceiling(payload, key)
         except WelcomeCreditClosed:
             choice = None
-            signed_catalogue = True
+            pinned_catalogue = True
         except (
             ProviderStop,
             httpx.HTTPError,
@@ -680,7 +694,7 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
         ):
             return error(502, "upstream_unavailable", "NaviBoat’s AI provider is unavailable.")
     if choice is None:
-        choice = rules_choice(body, signed_catalogue=signed_catalogue)
+        choice = rules_choice(body, pinned_catalogue=pinned_catalogue)
         route = RULES_ROUTE
         served_model = RULES_MODEL
 

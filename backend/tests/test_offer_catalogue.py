@@ -1,4 +1,4 @@
-"""The signed local catalogue is the seeded public offer list."""
+"""The pinned local catalogue is the seeded public offer list."""
 
 import hashlib
 
@@ -6,13 +6,12 @@ import pytest
 from app.offer_catalogue import (
     CATALOGUE_PATH,
     PINNED_SHA256,
-    SIGNATURE_PATH,
-    CatalogueSignatureError,
+    CatalogueChecksumError,
     canonical_catalogue_bytes,
-    load_signed_offers,
+    load_pinned_offers,
     matching_offers,
     offer_search_filters,
-    signed_search_reply,
+    pinned_search_reply,
 )
 
 
@@ -20,8 +19,7 @@ def test_pinned_file_is_the_seeded_offer_catalogue(db_session):
     raw = canonical_catalogue_bytes(db_session)
     assert hashlib.sha256(raw).hexdigest() == PINNED_SHA256
     assert raw == CATALOGUE_PATH.read_bytes()
-    assert SIGNATURE_PATH.read_text(encoding="utf-8").strip() == PINNED_SHA256
-    offers = load_signed_offers()
+    offers = load_pinned_offers()
     ids = {row["id"] for row in offers}
     assert len(offers) == 38
     assert "offer-berry-leg-01" in ids
@@ -36,8 +34,8 @@ def test_one_byte_change_fails_the_pin(tmp_path, monkeypatch):
     path = tmp_path / "catalogue.json"
     path.write_bytes(raw)
     monkeypatch.setattr("app.offer_catalogue.CATALOGUE_PATH", path)
-    with pytest.raises(CatalogueSignatureError):
-        load_signed_offers()
+    with pytest.raises(CatalogueChecksumError):
+        load_pinned_offers()
 
 
 def test_search_words_select_the_same_filters_as_the_rules_mode():
@@ -67,8 +65,21 @@ def test_search_words_select_the_same_filters_as_the_rules_mode():
 
 def test_a_bad_pin_lists_no_offers(monkeypatch):
     monkeypatch.setattr("app.offer_catalogue.PINNED_SHA256", "0" * 64)
-    reply = signed_search_reply("Search offers")
+    assert pinned_search_reply("Search offers") is None
+    assert pinned_search_reply("List voyage legs") is None
+
+
+def test_a_seed_copy_says_it_is_not_the_live_catalogue():
+    reply = pinned_search_reply("Search offers")
     assert reply is not None
-    assert "failed SHA-256 verification" in reply
-    assert "offer-berry-leg-01" not in reply
-    assert signed_search_reply("List voyage legs") is None
+    assert "copy of the seed, not the live catalogue" in reply
+    assert "copie du seed, pas le catalogue en ligne" in reply
+    assert "offer-berry-leg-01" in reply
+    assert PINNED_SHA256 not in reply
+
+
+def test_an_empty_seed_copy_names_both_languages(monkeypatch):
+    monkeypatch.setattr("app.offer_catalogue.load_pinned_offers", lambda: [])
+    reply = pinned_search_reply("Search offers")
+    assert reply is not None
+    assert "No matching records. Aucun enregistrement correspondant." in reply

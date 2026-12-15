@@ -1,9 +1,10 @@
-"""Local offer catalogue pinned with SHA-256.
+"""Local offer catalogue pinned with a SHA-256 checksum.
 
 The file is the public ``OfferOut`` rows from ``list_offers`` after
-``seed_catalogue``. It is not a new data source and it has no retrieval date.
-Offer searches use it only after Otari refuses past the welcome credit.
-A digest mismatch lists nothing from the file.
+``seed_catalogue``. It is a copy of that seed, not the live catalogue,
+and it has no retrieval date. Offer searches read it only after Otari
+refuses past the welcome credit and the live site action cannot run.
+A checksum mismatch lists nothing from the file.
 """
 
 from __future__ import annotations
@@ -17,14 +18,14 @@ from sqlalchemy.orm import Session
 
 _DATA = Path(__file__).resolve().parent / "data" / "offers"
 CATALOGUE_PATH = _DATA / "catalogue.json"
-SIGNATURE_PATH = _DATA / "catalogue.sha256"
 
 # SHA-256 of catalogue.json, the OfferOut serialization of seed_catalogue.
+# This is the only copy of the checksum.
 PINNED_SHA256 = "411631c40875b97154096e34b30e7bdc37f5ab91bf77b8afd36f238588630d75"
 
 
-class CatalogueSignatureError(Exception):
-    """The local catalogue bytes do not match the SHA-256 pin."""
+class CatalogueChecksumError(Exception):
+    """The local catalogue bytes do not match the SHA-256 checksum."""
 
 
 def offer_search_filters(text: str) -> dict[str, str | int] | None:
@@ -61,23 +62,21 @@ def canonical_catalogue_bytes(db: Session) -> bytes:
     return text.encode("utf-8")
 
 
-def load_signed_offers() -> list[dict[str, Any]]:
-    """Return the pinned offers, or raise when the SHA-256 pin does not match."""
+def load_pinned_offers() -> list[dict[str, Any]]:
+    """Return the pinned offers, or raise when the SHA-256 checksum does not match."""
     try:
         raw = CATALOGUE_PATH.read_bytes()
-        pinned_file = SIGNATURE_PATH.read_text(encoding="utf-8").strip()
     except OSError as exc:
-        raise CatalogueSignatureError("unreadable catalogue") from exc
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest != PINNED_SHA256 or pinned_file != PINNED_SHA256:
-        raise CatalogueSignatureError("SHA-256 mismatch")
+        raise CatalogueChecksumError("unreadable catalogue") from exc
+    if hashlib.sha256(raw).hexdigest() != PINNED_SHA256:
+        raise CatalogueChecksumError("SHA-256 mismatch")
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise CatalogueSignatureError("catalogue is not JSON") from exc
+        raise CatalogueChecksumError("catalogue is not JSON") from exc
     offers = payload.get("offers") if isinstance(payload, dict) else None
     if not isinstance(offers, list) or any(not isinstance(row, dict) for row in offers):
-        raise CatalogueSignatureError("catalogue shape")
+        raise CatalogueChecksumError("catalogue shape")
     return offers
 
 
@@ -106,21 +105,26 @@ def _offer_lines(rows: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def signed_search_reply(prompt: str) -> str | None:
-    """Catalogue text for an offer search. None when the prompt is not a search."""
+def pinned_search_reply(prompt: str) -> str | None:
+    """Seed-copy text for an offer search.
+
+    None when the prompt is not a search, or when the checksum does not match.
+    The caller then keeps the live site action.
+    """
     filters = offer_search_filters(prompt.lower())
     if filters is None:
         return None
     try:
-        rows = matching_offers(load_signed_offers(), filters)
-    except CatalogueSignatureError:
-        return (
-            "Offline assistant. Signed local offer catalogue failed SHA-256 verification. "
-            "Catalogue d'offres local rejeté : empreinte SHA-256 invalide."
-        )
-    listed = "\n".join(_offer_lines(rows)) or "No matching records."
-    digest = PINNED_SHA256
+        rows = matching_offers(load_pinned_offers(), filters)
+    except CatalogueChecksumError:
+        return None
+    listed = "\n".join(_offer_lines(rows)) or (
+        "No matching records. Aucun enregistrement correspondant."
+    )
     return (
-        "Offline assistant. Signed local offer catalogue, SHA-256 "
-        f"{digest}. Catalogue d'offres local signé, SHA-256 {digest}.\n{listed}"
+        "Offline assistant. Local offer catalogue (SHA-256 checksum), "
+        "a copy of the seed, not the live catalogue. "
+        "Catalogue d'offres local (empreinte SHA-256), "
+        "copie du seed, pas le catalogue en ligne.\n"
+        f"{listed}"
     )

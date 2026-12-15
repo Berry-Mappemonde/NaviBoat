@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 from app.api.routes import agent_llm
 from app.config import Settings, settings
+from app.offer_catalogue import PINNED_SHA256
 from app.publisher_quota import QUOTA_MESSAGE
 from pydantic import SecretStr
 
@@ -333,7 +334,7 @@ def test_exhausted_welcome_credit_falls_back_to_a_free_model(client, monkeypatch
     assert agent_llm.welcome_credit_closed() is True
 
 
-def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
+def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch, caplog):
     _open_ingress(monkeypatch)
     monkeypatch.setenv("OTARI_API_KEY", "synthetic-otari-key")
     monkeypatch.setenv("NAVIBOAT_AGENT_FREE_MODELS", "quota/free-model")
@@ -348,7 +349,9 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
         return httpx.Response(429, json={"error": {"code": "upstream_rate_limited"}})
 
     _install_provider(monkeypatch, provider)
-    response = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    with caplog.at_level("INFO", logger="naviboat.agent"):
+        response = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    assert PINNED_SHA256 in caplog.text
     assert response.status_code == 200
     assert response.headers["x-nsdeploy-llm-route"] == "rules"
     assert response.json()["model"] == "naviboat-rules"
@@ -356,8 +359,11 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
     assert "Deterministic rules mode" in content
     assert "Mode règles déterministe" in content
     assert "Offline assistant" in content
-    assert "Signed local offer catalogue, SHA-256" in content
+    assert "Local offer catalogue (SHA-256 checksum)" in content
+    assert "copy of the seed, not the live catalogue" in content
+    assert "copie du seed, pas le catalogue en ligne" in content
     assert "offer-berry-leg-01" in content
+    assert PINNED_SHA256 not in content
     assert "synthetic-otari-key" not in response.text
     assert seen == ["alibaba/qwen3.8-flash", "quota/free-model"]
 
@@ -388,6 +394,36 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
     assert other.status_code == 200
     assert "SHA-256" not in other.text
     assert "Offline assistant" in other.text
+
+    caplog.clear()
+    with caplog.at_level("INFO", logger="naviboat.agent"):
+        live = client.post(
+            "/api/agent/llm",
+            json={
+                "model": "browser-model",
+                "messages": [{"role": "user", "content": "Search offers"}],
+                "tools": [
+                    {
+                        "type": "function",
+                        "function": {"name": "website_search_offers", "parameters": {}},
+                    }
+                ],
+                "stream": False,
+            },
+        )
+    assert live.status_code == 200
+    calls = live.json()["choices"][0]["message"]["tool_calls"]
+    assert calls[0]["function"]["name"] == "website_search_offers"
+    assert "offer-berry-leg-01" not in live.text
+    assert "SHA-256" not in live.text
+    assert PINNED_SHA256 not in caplog.text
+
+    monkeypatch.setattr("app.offer_catalogue.PINNED_SHA256", "0" * 64)
+    failed = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    assert failed.status_code == 200
+    assert "offer-berry-leg-01" not in failed.text
+    assert "Offline assistant" in failed.text
+    assert "catalogue en ligne" not in failed.text
 
 
 def test_provider_outage_does_not_close_the_welcome_credit(client, monkeypatch):
