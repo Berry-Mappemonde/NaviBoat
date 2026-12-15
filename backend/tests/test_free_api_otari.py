@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 from app.api.routes import agent_llm
 from app.config import Settings, settings
+from app.offer_catalogue import PINNED_SHA256
 from app.publisher_quota import QUOTA_MESSAGE
 from pydantic import SecretStr
 
@@ -77,6 +78,7 @@ def test_keyless_request_stays_on_the_deterministic_fallback(client, monkeypatch
     assert "Mode règles déterministe" in content
     assert "0 $ facturé au-delà du crédit d'accueil" in content
     assert "Offline assistant" in content
+    assert "SHA-256" not in content
 
 
 def test_browser_authorization_is_not_forwarded(client, monkeypatch):
@@ -332,7 +334,7 @@ def test_exhausted_welcome_credit_falls_back_to_a_free_model(client, monkeypatch
     assert agent_llm.welcome_credit_closed() is True
 
 
-def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
+def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch, caplog):
     _open_ingress(monkeypatch)
     monkeypatch.setenv("OTARI_API_KEY", "synthetic-otari-key")
     monkeypatch.setenv("NAVIBOAT_AGENT_FREE_MODELS", "quota/free-model")
@@ -347,7 +349,9 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
         return httpx.Response(429, json={"error": {"code": "upstream_rate_limited"}})
 
     _install_provider(monkeypatch, provider)
-    response = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    with caplog.at_level("INFO", logger="naviboat.agent"):
+        response = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    assert PINNED_SHA256 in caplog.text
     assert response.status_code == 200
     assert response.headers["x-nsdeploy-llm-route"] == "rules"
     assert response.json()["model"] == "naviboat-rules"
@@ -355,13 +359,41 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
     assert "Deterministic rules mode" in content
     assert "Mode règles déterministe" in content
     assert "Offline assistant" in content
+    assert "Local offer catalogue (SHA-256 checksum)" in content
+    assert "copy of the seed, not the live catalogue" in content
+    assert "copie du seed, pas le catalogue en ligne" in content
+    assert "offer-berry-leg-01" in content
+    assert PINNED_SHA256 not in content
     assert "synthetic-otari-key" not in response.text
     assert seen == ["alibaba/qwen3.8-flash", "quota/free-model"]
 
     seen.clear()
     follow = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
     assert follow.headers["x-nsdeploy-llm-route"] == "rules"
+    assert "offer-berry-leg-01" in follow.text
     assert seen == ["quota/free-model"]
+
+    mode_b = client.post(
+        "/api/agent/llm",
+        json={
+            "model": "browser-model",
+            "messages": [{"role": "user", "content": "Search Mode B bareboats"}],
+            "stream": False,
+        },
+    )
+    assert "offer-bareboat-split" in mode_b.text
+    assert "offer-berry-leg-01" not in mode_b.text
+    other = client.post(
+        "/api/agent/llm",
+        json={
+            "model": "browser-model",
+            "messages": [{"role": "user", "content": "List voyage legs"}],
+            "stream": False,
+        },
+    )
+    assert other.status_code == 200
+    assert "SHA-256" not in other.text
+    assert "Offline assistant" in other.text
 
 
 def test_provider_outage_does_not_close_the_welcome_credit(client, monkeypatch):
