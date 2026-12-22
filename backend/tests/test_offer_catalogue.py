@@ -7,6 +7,7 @@ from app.api.routes.agent_llm import ModelRequest, rules_choice
 from app.offer_catalogue import (
     CATALOGUE_PATH,
     PINNED_SHA256,
+    SEARCH_LIMIT,
     CatalogueChecksumError,
     canonical_catalogue_bytes,
     load_pinned_offers,
@@ -52,12 +53,21 @@ def test_search_words_select_the_same_filters_as_the_rules_mode():
             "title": "Crew",
             "legal_mode": "co_navigation",
             "offer_type": "voyage_leg",
+            "is_active": True,
         },
         {
             "id": "offer-bareboat-split",
             "title": "Split",
             "legal_mode": "commercial_charter",
             "offer_type": "bareboat",
+            "is_active": True,
+        },
+        {
+            "id": "offer-withdrawn-leg",
+            "title": "Withdrawn",
+            "legal_mode": "co_navigation",
+            "offer_type": "voyage_leg",
+            "is_active": False,
         },
     ]
     picked = matching_offers(rows, offer_search_filters("search mode a voyage legs") or {})
@@ -75,8 +85,38 @@ def test_a_seed_copy_says_it_is_not_the_live_catalogue():
     assert reply is not None
     assert "copy of the seed, not the live catalogue" in reply
     assert "copie du seed, pas le catalogue en ligne" in reply
-    assert "offer-berry-leg-01" in reply
+    assert "offer-bareboat-split" in reply
+    assert "offer-berry-leg-01" not in reply
     assert PINNED_SHA256 not in reply
+    listed = [line for line in reply.splitlines() if "(offer-" in line]
+    assert len(listed) == SEARCH_LIMIT
+    assert "matching_count: 38" in reply
+
+
+def test_example_listings_keep_the_site_label():
+    offers = load_pinned_offers()
+    examples = [row for row in offers if row["catalog_kind"] == "example"]
+    others = [row for row in offers if row["catalog_kind"] != "example"]
+    assert len(examples) == 6
+    assert len(others) == 32
+    bareboats = pinned_search_reply("Search Mode B bareboats")
+    assert bareboats is not None
+    for row in examples:
+        if row["offer_type"] == "bareboat":
+            assert f"{row['title']} ({row['id']}) — Example listing / Exemple" in bareboats
+    expedition = pinned_search_reply("Search offers")
+    assert expedition is not None
+    assert "offer-berry-cabin-01" in expedition
+    assert "offer-berry-cabin-01) — Example listing" not in expedition
+
+
+def test_a_tool_less_search_reads_the_seed_copy():
+    choice = rules_choice(_search_body())
+    content = choice["message"]["content"]
+    assert "Local offer catalogue (SHA-256 checksum)" in content
+    assert "matching_count: 38" in content
+    assert "offer-bareboat-helsinki" in content
+    assert "Example listing / Exemple" in content
 
 
 def test_an_empty_seed_copy_names_both_languages(monkeypatch):
@@ -99,7 +139,7 @@ def _search_body(*tool_names: str) -> ModelRequest:
 
 
 def test_a_live_search_tool_stays_ahead_of_the_seed_copy():
-    choice = rules_choice(_search_body("website_search_offers"), pinned_catalogue=True)
+    choice = rules_choice(_search_body("website_search_offers"))
     message = choice["message"]
     assert message["tool_calls"][0]["function"]["name"] == "website_search_offers"
     assert "offer-berry-leg-01" not in message["tool_calls"][0]["function"]["arguments"]
@@ -107,7 +147,7 @@ def test_a_live_search_tool_stays_ahead_of_the_seed_copy():
 
 def test_a_checksum_mismatch_keeps_the_deterministic_reply(monkeypatch):
     monkeypatch.setattr("app.offer_catalogue.PINNED_SHA256", "0" * 64)
-    choice = rules_choice(_search_body(), pinned_catalogue=True)
+    choice = rules_choice(_search_body())
     content = choice["message"]["content"]
     assert "offer-berry-leg-01" not in content
     assert "Offline assistant" in content

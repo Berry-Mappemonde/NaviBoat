@@ -2,8 +2,8 @@
 
 The file is the public ``OfferOut`` rows from ``list_offers`` after
 ``seed_catalogue``. It is a copy of that seed, not the live catalogue,
-and it has no retrieval date. Offer searches read it only after Otari
-refuses past the welcome credit and the live site action cannot run.
+and it has no retrieval date. Offer searches read it only when the live
+site action cannot run, including a direct call with no server key.
 A checksum mismatch lists nothing from the file.
 """
 
@@ -22,6 +22,9 @@ CATALOGUE_PATH = _DATA / "catalogue.json"
 # SHA-256 of catalogue.json, the OfferOut serialization of seed_catalogue.
 # This is the only copy of the checksum.
 PINNED_SHA256 = "411631c40875b97154096e34b30e7bdc37f5ab91bf77b8afd36f238588630d75"
+
+# Same default as ``website_search_offers`` in frontend/public/site-actions.js.
+SEARCH_LIMIT = 10
 
 
 class CatalogueChecksumError(Exception):
@@ -87,6 +90,8 @@ def matching_offers(
     offer_type = filters.get("offer_type")
     selected: list[dict[str, Any]] = []
     for row in rows:
+        if row.get("is_active") is not True:
+            continue
         if legal is not None and row.get("legal_mode") != legal:
             continue
         if offer_type is not None and row.get("offer_type") != offer_type:
@@ -101,7 +106,10 @@ def _offer_lines(rows: list[dict[str, Any]]) -> list[str]:
         title = item.get("title")
         offer_id = item.get("id")
         if isinstance(title, str) and isinstance(offer_id, str) and title and offer_id:
-            lines.append(f"{title} ({offer_id})")
+            line = f"{title} ({offer_id})"
+            if item.get("catalog_kind") == "example":
+                line += " — Example listing / Exemple"
+            lines.append(line)
     return lines
 
 
@@ -118,7 +126,8 @@ def pinned_search_reply(prompt: str) -> str | None:
         rows = matching_offers(load_pinned_offers(), filters)
     except CatalogueChecksumError:
         return None
-    listed = "\n".join(_offer_lines(rows)) or (
+    shown = rows[:SEARCH_LIMIT]
+    listed = "\n".join(_offer_lines(shown)) or (
         "No matching records. Aucun enregistrement correspondant."
     )
     return (
@@ -126,5 +135,6 @@ def pinned_search_reply(prompt: str) -> str | None:
         "a copy of the seed, not the live catalogue. "
         "Catalogue d'offres local (empreinte SHA-256), "
         "copie du seed, pas le catalogue en ligne.\n"
-        f"{listed}"
+        f"{listed}\n"
+        f"matching_count: {len(rows)}"
     )

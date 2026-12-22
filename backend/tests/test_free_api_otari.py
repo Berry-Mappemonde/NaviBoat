@@ -78,7 +78,10 @@ def test_keyless_request_stays_on_the_deterministic_fallback(client, monkeypatch
     assert "Mode règles déterministe" in content
     assert "0 $ facturé au-delà du crédit d'accueil" in content
     assert "Offline assistant" in content
-    assert "SHA-256" not in content
+    assert "Local offer catalogue (SHA-256 checksum)" in content
+    assert "copy of the seed, not the live catalogue" in content
+    assert "matching_count: 38" in content
+    assert PINNED_SHA256 not in content
 
 
 def test_browser_authorization_is_not_forwarded(client, monkeypatch):
@@ -362,7 +365,8 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch, caplog):
     assert "Local offer catalogue (SHA-256 checksum)" in content
     assert "copy of the seed, not the live catalogue" in content
     assert "copie du seed, pas le catalogue en ligne" in content
-    assert "offer-berry-leg-01" in content
+    assert "offer-bareboat-split" in content
+    assert "matching_count: 38" in content
     assert PINNED_SHA256 not in content
     assert "synthetic-otari-key" not in response.text
     assert seen == ["alibaba/qwen3.8-flash", "quota/free-model"]
@@ -370,7 +374,8 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch, caplog):
     seen.clear()
     follow = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
     assert follow.headers["x-nsdeploy-llm-route"] == "rules"
-    assert "offer-berry-leg-01" in follow.text
+    assert "offer-bareboat-split" in follow.text
+    assert "matching_count: 38" in follow.text
     assert seen == ["quota/free-model"]
 
     mode_b = client.post(

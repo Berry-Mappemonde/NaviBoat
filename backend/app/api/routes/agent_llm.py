@@ -620,9 +620,9 @@ def _search_action_missing(body: ModelRequest) -> bool:
     return "offers_specialist" not in available and "website_search_offers" not in available
 
 
-def rules_choice(body: ModelRequest, *, pinned_catalogue: bool = False) -> dict[str, Any]:
+def rules_choice(body: ModelRequest) -> dict[str, Any]:
     message = offline_completion(body)
-    if pinned_catalogue and _search_action_missing(body):
+    if _search_action_missing(body):
         grounded = pinned_search_reply(_user_prompt(body))
         if grounded is not None:
             logger.info("local offer catalogue checksum %s", PINNED_SHA256)
@@ -676,13 +676,11 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
     route = RULES_ROUTE
     served_model = RULES_MODEL
     choice: dict[str, Any] | None = None
-    pinned_catalogue = False
     if key:
         try:
             choice, route, served_model = await complete_within_ceiling(payload, key)
         except WelcomeCreditClosed:
             choice = None
-            pinned_catalogue = True
         except (
             ProviderStop,
             httpx.HTTPError,
@@ -694,7 +692,7 @@ async def agent_llm(request: Request, db: DbSession) -> Response:
         ):
             return error(502, "upstream_unavailable", "NaviBoat’s AI provider is unavailable.")
     if choice is None:
-        choice = rules_choice(body, pinned_catalogue=pinned_catalogue)
+        choice = rules_choice(body)
         route = RULES_ROUTE
         served_model = RULES_MODEL
 
