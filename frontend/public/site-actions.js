@@ -11,10 +11,13 @@ const read = (name, description, inputSchema, execute) => ({
   name, description, inputSchema, execute, effect: "read", timeoutMs: 12000,
 });
 const fields = (record, keys) => Object.fromEntries(keys.map(key => [key, record[key]]));
-const offerSummary = offer => fields(offer, [
-  "id", "title", "offer_type", "legal_mode", "currency", "base_amount_cents",
-  "origin_port_id", "dest_port_id", "voyage_id", "voyage_leg_id", "catalog_kind", "price_on_request",
-]);
+const offerSummary = offer => ({
+  ...fields(offer, [
+    "id", "title", "offer_type", "legal_mode", "currency", "origin_port_id", "dest_port_id",
+    "voyage_id", "voyage_leg_id", "catalog_kind", "price_on_request",
+  ]),
+  base_amount_cents: offer.price_on_request ? null : offer.base_amount_cents,
+});
 
 class ApiRefusal extends Error {}
 
@@ -79,6 +82,19 @@ async function quote(offer, seatCount, signal) {
     refundable_deposit_cents: offer.deposit_amount_cents };
 }
 
+// The partner owns the line geometry. Only the association can confirm expedition facts.
+// Keep the partner's old headline, schedule and crew out of both inference routes.
+export async function planningSummary(partner, signal) {
+  if (!partner || partner.ok === false) return partner;
+  const voyage = await api("/api/voyages/showcase/berry-mappemonde", { signal });
+  return {
+    planned_route_note: voyage.planned_route_note,
+    routed_distance_nm: partner.computedRouteNm,
+    naviboat_expedition_summary: voyage.expedition_summary,
+    planned_stopovers: voyage.planned_stopovers,
+  };
+}
+
 export const readActions = [
   read("search_offers", "Find active offers, optionally by legal mode, type or title. Results include public offer IDs.",
     schema({ legal_mode: mode, offer_type: { type: "string",
@@ -94,9 +110,11 @@ export const readActions = [
     async ({ offer_id }, { signal }) => {
       const offer = await getOffer(offer_id, signal);
       return { ...offerSummary(offer), ...fields(offer, [
-        "description", "checkout_base_amount_cents", "daily_cost_cap_per_person_cents",
+        "description", "daily_cost_cap_per_person_cents",
         "skipper_equal_share", "zero_profit_acknowledged", "deposit_amount_cents",
-      ]), demo_eligible: offer.has_host === false && !offer.price_on_request };
+      ]),
+      checkout_base_amount_cents: offer.price_on_request ? null : offer.checkout_base_amount_cents,
+      demo_eligible: offer.has_host === false && !offer.price_on_request };
     }),
   read("check_compliance", "Read NaviBoat’s structural compliance result for an offer. This is not legal advice.",
     schema({ offer_id: id }, ["offer_id"]),

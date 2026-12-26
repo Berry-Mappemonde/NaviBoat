@@ -41,9 +41,7 @@ for (const width of [1440, 390]) {
     await expect(detail.getByText("Weather window")).toBeVisible();
     await expect(detail.getByText("Port-entry formalities")).toBeVisible();
     await expect(detail.getByText("Unavailable from NAVIGUIDE")).toHaveCount(2);
-    const alerts = (await response.json()).mpa_eez_alerts;
-    if (alerts.eez_source) await expect(detail.getByText(alerts.eez_source)).toBeVisible();
-    else await expect(detail.getByText("Crossing data unavailable").first()).toBeVisible();
+    await expect(detail.getByText(/Marine Regions Maritime Boundaries v12/)).toBeVisible();
     await expect(detail.getByText("MPA alerts")).toBeVisible();
     await expect(detail.getByText("No linked offer")).toHaveCount(0);
     await expect(showcase.getByTestId("price-on-request")).toHaveText("On request");

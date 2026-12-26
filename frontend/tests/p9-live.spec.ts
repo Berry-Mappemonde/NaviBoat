@@ -40,6 +40,7 @@ test("production CSP permits the map, keyless runtime, consent, quote and confir
 
   let tileRequests = 0;
   const partnerPaths: string[] = [];
+  const partnerSummaries: unknown[] = [];
   const modelAuth: (string | undefined)[] = [];
   let unlistedRequests = 0;
   let bookings = 0;
@@ -47,7 +48,14 @@ test("production CSP permits the map, keyless runtime, consent, quote and confir
     const url = new URL(outgoing.url());
     if (url.origin === naviguide) partnerPaths.push(url.pathname);
     if (url.hostname === "unlisted.example") unlistedRequests++;
-    if (url.pathname.startsWith("/api/agent/llm")) modelAuth.push(outgoing.headers().authorization);
+    if (url.pathname.startsWith("/api/agent/llm") && outgoing.method() === "POST") {
+      modelAuth.push(outgoing.headers().authorization);
+      for (const message of outgoing.postDataJSON().messages) {
+        if (message.role === "tool" && message.name === "website_get_voyage_summary") {
+          partnerSummaries.push(JSON.parse(message.content).result);
+        }
+      }
+    }
     if (url.pathname === "/api/bookings/demo") bookings++;
   });
   if (process.env.P2_UNAVAILABLE_TILES === "1") {
@@ -119,6 +127,11 @@ test("production CSP permits the map, keyless runtime, consent, quote and confir
   expect(partnerPaths).toEqual([]);
   await contact.getByRole("button", { name: "Allow this contact" }).click();
   await expect(log.getByText(/NAVIGUIDE · illustrative planning route.*17 stopovers over approximately 39,300 nautical miles/)).toBeVisible();
+  expect(partnerSummaries).toContainEqual({
+    planned_route_note: "illustrative planning route", routed_distance_nm: expect.any(Number),
+    naviboat_expedition_summary: expect.stringContaining("after a vessel is acquired"),
+    planned_stopovers: 17,
+  });
   expect(partnerPaths).toEqual(expect.arrayContaining([
     "/agent-manifest.json", "/naviguide_partner.network.json", "/api/voyage/summary",
   ]));

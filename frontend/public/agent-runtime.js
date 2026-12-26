@@ -2,7 +2,7 @@ import { Engine, AgentNetwork, parseHocon, validateNetwork } from "./runtime/ind
 import { registerRemoteActions, reviewActions } from "./runtime/action-transport.js";
 import { runAgent } from "./runtime/runner.js";
 import { ProviderError } from "./runtime/provider-error.js";
-import { reviewDemo } from "./site-actions.js";
+import { planningSummary, reviewDemo } from "./site-actions.js";
 import { visibleRouterError } from "./router-error.js";
 
 const PUBLISHER = "https://naviboat-api.onrender.com/api/agent/llm";
@@ -201,7 +201,13 @@ class NaviBoatEngine extends Engine {
         await peerText(url);
         await registerRemoteActions(this.actions, { base, network: name }, manifest);
         for (const [key, action] of this.actions.entries) {
-          if (action.base === base && action.effect !== "read") this.actions.entries.delete(key);
+          if (action.base !== base) continue;
+          if (action.effect !== "read") this.actions.entries.delete(key);
+          else if (name === "naviguide_partner" && action.name === "get_voyage_summary") {
+            const execute = action.execute;
+            action.execute = async (args, context) =>
+              planningSummary(await execute(args, context), context.signal);
+          }
         }
       }
       const session = {

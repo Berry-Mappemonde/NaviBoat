@@ -220,23 +220,31 @@ test("a Leaflet voyage line selects its linked leg", async ({ page }) => {
   await page.setViewportSize(dimensions.desktop);
   await page.goto("/?view=berry&type=bareboat");
   const leg1 = page.getByRole("button", { name: /Leg 1 · La Rochelle/ });
-  // Click a point on the rendered stroke (not the bounding-box centre); retry while Leaflet settles its view.
+  // At world scale a cluster can obscure the whole first line. Zoom there with a real
+  // wheel event, then click only an exposed pixel of that line.
   await expect(async () => {
     const position = await page.evaluate(() => {
-      const line = document.querySelector<SVGPathElement>(".leaflet-overlay-pane path.leaflet-interactive");
+      const line = document.querySelector<SVGPathElement>(".leaflet-overlay-pane path.voyage-route");
       if (!line || line.closest(".leaflet-zoom-anim, .leaflet-pan-anim")) return null;
       const matrix = line.getScreenCTM();
       if (!matrix) return null;
-      for (const fraction of [0.2, 0.35, 0.5, 0.65, 0.8]) {
-        const local = line.getPointAtLength(line.getTotalLength() * fraction);
-        const point = new DOMPoint(local.x, local.y).matrixTransform(matrix);
-        const x = Math.round(point.x);
-        const y = Math.round(point.y);
-        if (document.elementFromPoint(x, y) === line) return { x, y };
+      const length = line.getTotalLength();
+      const at = (distance: number) => {
+        const point = line.getPointAtLength(distance).matrixTransform(matrix);
+        return { x: Math.round(point.x), y: Math.round(point.y) };
+      };
+      for (let distance = 1; distance < length; distance += 2) {
+        const { x, y } = at(distance);
+        if (document.elementFromPoint(x, y) === line) return { x, y, exposed: true };
       }
-      return null;
+      return { ...at(length / 2), exposed: false };
     });
-    expect(position, "an exposed point on the first voyage segment").not.toBeNull();
+    expect(position, "first visible route line").not.toBeNull();
+    if (!position!.exposed) {
+      await page.mouse.move(position!.x, position!.y);
+      await page.mouse.wheel(0, -180);
+      throw new Error("Zooming in to expose the first route line");
+    }
     await page.mouse.click(position!.x, position!.y);
     await expect(leg1).toHaveAttribute("aria-pressed", "true", { timeout: 1_500 });
   }).toPass({ timeout: 20_000 });

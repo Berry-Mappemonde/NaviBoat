@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 
 const load = createRequire(import.meta.url);
-const { readActions, demoAction } = load("../public/site-actions.js");
+const { readActions, demoAction, planningSummary } = load("../public/site-actions.js");
 const { registerActions: registerBridge } = load("../public/bridge/bridge-actions.js");
 const { selectTopRouter, selectPeerRouter } = load("../public/runtime/engine.js");
 const { visibleRouterError } = load("../public/router-error.js");
@@ -66,9 +66,28 @@ describe("NaviBoat agent publication", () => {
       const get = readActions.find(action => action.name === "get_offer");
       const quote = readActions.find(action => action.name === "quote_price");
       const args = { offer_id: enquiry.id, seats_requested: 1 };
-      expect(await get.execute(args, context)).toMatchObject({ price_on_request: true, demo_eligible: false });
+      expect(await get.execute(args, context)).toMatchObject({
+        price_on_request: true, demo_eligible: false, base_amount_cents: null, checkout_base_amount_cents: null,
+      });
       await expect(quote.execute(args, context)).rejects.toThrow("Price on request");
       expect(fetch.mock.calls).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the planning distance separate from expedition facts in model requests", async () => {
+    const voyage = { planned_route_note: "illustrative planning route", planned_stopovers: 17,
+      expedition_summary: "No date has been set." };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(voyage)));
+    try {
+      const summary = await planningSummary({
+        computedRouteNm: 38624, officialTotalNm: 100, officialDeparture: "2030-01-01", crewSize: 8,
+      });
+      expect(summary).toEqual({
+        planned_route_note: voyage.planned_route_note, routed_distance_nm: 38624,
+        naviboat_expedition_summary: voyage.expedition_summary, planned_stopovers: 17,
+      });
     } finally {
       vi.unstubAllGlobals();
     }
