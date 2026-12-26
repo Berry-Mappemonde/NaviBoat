@@ -74,8 +74,8 @@ describe("locale formatting", () => {
     expect(spaces(formatCents(123456, "EUR", "fr"))).toBe("1 234,56 €");
     expect(spaces(formatCents(145000, "EUR", "fr"))).toBe("1 450,00 €");
     expect(formatCents(null, "EUR", "fr")).toBe("Inconnu");
-    expect(formatDate("2027-05-15T00:25:00+08:00")).toBe("15 May 2027");
-    expect(formatDate("2027-05-15", "fr")).toBe("15 mai 2027");
+    expect(formatDate("2027-05-17T00:25:00+08:00")).toBe("17 May 2027");
+    expect(formatDate("2027-05-17", "fr")).toBe("17 mai 2027");
     expect(formatCount(31780)).toBe("31,780");
     expect(spaces(formatCount(31780, "fr"))).toBe("31 780");
   });
@@ -156,7 +156,7 @@ function checkoutServer() {
       writes.push({ path: pathname, init });
       if (pathname === "/api/bookings") return Response.json(receipt);
       if (pathname.endsWith("/cancel")) return Response.json({ ...receipt.escrow, status: "voided" });
-      return Response.json({ ...receipt.escrow, status: "capture_scheduled", capture_scheduled_at: "2027-05-15" });
+      return Response.json({ ...receipt.escrow, status: "capture_scheduled", capture_scheduled_at: "2027-05-17" });
     }
     if (pathname === "/api/pricing/preview") return Response.json(receipt.pricing);
     if (pathname === "/api/bookings/bkg_tab") return Response.json(receipt);

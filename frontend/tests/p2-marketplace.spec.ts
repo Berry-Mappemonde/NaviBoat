@@ -101,12 +101,13 @@ for (const [size, viewport] of Object.entries(dimensions)) {
 
     await page.getByRole("button", { name: "Berry-Mappemonde", exact: true }).click();
     const showcase = page.getByRole("region", { name: "Berry-Mappemonde showcase" });
-    await expect(showcase.getByText(/15 May 2027 · Crew of 6/)).toBeVisible();
-    await expect(showcase.getByRole("heading", { name: "16 voyage legs" })).toBeVisible();
+    await expect(showcase.getByText("The Berry-Mappemonde expedition plans 17 stopovers over approximately 39,300 nautical miles. No vessel has been acquired yet. The expedition will depart after a vessel is acquired. No date has been set. Crew berths and cabins are priced on request.")).toBeVisible();
+    await expect(showcase.getByRole("heading", { name: "NAVIGUIDE · illustrative planning route" })).toBeVisible();
     const legs = showcase.getByRole("button", { name: /^Leg \d+ ·/ });
     await expect(legs).toHaveCount(16);
     await expect(legs.first()).toContainText("La Rochelle");
-    await expect(legs.first()).toContainText("5 / 6 berths left");
+    await expect(legs.first()).toContainText("On request");
+    await expect(showcase.getByText(/berths left/i)).toHaveCount(0);
     await evidence(page, `${size}-berry.png`, info);
 
     expect(nonReads).toEqual([]);
@@ -142,7 +143,9 @@ test("search filters and independent Berry details work with URL history", async
   await expect(details(page).getByTestId("price-on-request")).toHaveText("On request");
   await expect(details(page).getByText("Daily cost cap per person")).toHaveCount(0);
   await expect(details(page).getByText("€42.00", { exact: true })).toHaveCount(0);
-  await expect(details(page).getByText("15 May 2027", { exact: true })).toBeVisible();
+  await expect(details(page).getByText(/No date has been set/)).toBeVisible();
+  await expect(details(page).getByTestId("offer-details-berths-left")).toHaveCount(0);
+  await expect(details(page).getByTestId("open-checkout-button")).toHaveCount(0);
   await expect(details(page).getByText(/deposit|invoice/i)).toHaveCount(0);
   await expect(page).toHaveURL(/view=berry&offer=offer-berry-leg-01/);
   await page.reload();
@@ -174,14 +177,13 @@ test("search filters and independent Berry details work with URL history", async
   await page.getByRole("button", { name: "Clear filters" }).click();
   await mode.selectOption("co_navigation");
   await page.getByText("Scheduled dates and berths", { exact: true }).click();
-  await page.getByLabel("Start date").fill("2027-05-15");
-  await page.getByLabel("End date").fill("2027-05-15");
-  await page.getByLabel("Minimum available berths").fill("5");
+  await page.getByLabel("Start date").fill("2027-05-17");
+  await page.getByLabel("End date").fill("2027-05-17");
   await apply.click();
-  await expect(list.getByRole("button")).toHaveCount(1);
-  await expect(list.getByRole("button").first()).toContainText("Berry-Mappemonde — leg 1");
-  await evidence(page, "desktop-filtered.png", info);
-  await page.getByLabel("Minimum available berths").fill("6");
+  await expect(list.getByText("No offers match these filters.")).toBeVisible();
+  await page.getByLabel("Start date").clear();
+  await page.getByLabel("End date").clear();
+  await page.getByLabel("Minimum available berths").fill("1");
   await apply.click();
   await expect(list.getByText("No offers match these filters.")).toBeVisible();
   await expect(page.locator(".nb-port-cluster, .nb-port-marker").first()).toBeVisible();
@@ -275,7 +277,7 @@ test("EN by default, then FR for the explore path, persisted across reloads and 
   const list = page.getByTestId("explore-offers");
   const titles = (await apiOffers(page)).map(offer => offer.title).sort();
   await expect(list.locator(".offer-card")).toHaveCount(titles.length);
-  expect(titles).toHaveLength(16);
+  expect(titles).toHaveLength(38);
   expect((await list.locator(".card-title").allTextContents()).sort()).toEqual(titles);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("group", { name: "Language" })).toBeVisible();

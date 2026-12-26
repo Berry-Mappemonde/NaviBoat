@@ -22,10 +22,13 @@ def test_berry_showcase(client):
     r = client.get("/api/voyages/showcase/berry-mappemonde")
     assert r.status_code == 200
     body = r.json()
-    assert body["total_distance_nm"] == 38747
-    assert body["crew_size"] == 6
-    assert body["departure_date"] == "2027-05-15"
-    assert len(body["legs"]) == 16
+    assert body["total_distance_nm"] == 39_300
+    assert body["distance_is_approximate"] is True
+    assert body["planned_stopovers"] == 17
+    assert body["vessel_acquired"] is False
+    assert body["crew_size"] is body["departure_date"] is None
+    assert body["planned_route_note"] == "illustrative planning route"
+    assert body["distance_gap_nm"] is None
 
 
 def test_pricing_preview(client):

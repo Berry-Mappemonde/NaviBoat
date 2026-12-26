@@ -1,8 +1,8 @@
 """Hydrate the showcase atomically while preserving NaviBoat inventory and pricing."""
 
-from datetime import UTC, date, datetime
 from typing import Any
 
+from app.expedition import APPROXIMATE_DISTANCE_NM, BERRY_ID, PLANNING_ROUTE
 from app.models.geo import Eez, Mpa
 from app.models.port import Port
 from app.models.voyage import Voyage, VoyageLeg
@@ -13,9 +13,6 @@ from shapely.wkb import loads as load_wkb
 from shapely.wkt import loads as load_wkt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
-
-BERRY_ID = "voyage-berry-mappemonde"
-BERRY_CREW = 6
 
 # Country/territory codes for named NAVIGUIDE ports. Positions come from source lines.
 PORTS = {
@@ -102,9 +99,18 @@ def sync_berry_voyage(db: Session, client: NaviguideClient) -> Voyage:
         populate_existing=True,
         options=[selectinload(Voyage.legs).selectinload(VoyageLeg.offer)],
     )
+    if voyage is None:
+        voyage = Voyage(id=BERRY_ID, title="Berry-Mappemonde Expedition", showcase_flag=True)
+        db.add(voyage)
+
+    # Saved routes may predate the current facts, even when the partner is unavailable.
+    voyage.total_distance_nm = APPROXIMATE_DISTANCE_NM
+    voyage.departure_date = voyage.crew_size = None
+    voyage.planned_route_note = PLANNING_ROUTE
+    for saved_leg in voyage.legs:
+        saved_leg.departure_at = saved_leg.arrival_eta = None
     if (
-        voyage
-        and voyage.naviguide_state
+        voyage.naviguide_state
         and partner.degraded_reason
         and (
             voyage.naviguide_state.get("provider") == "remote"
@@ -113,6 +119,7 @@ def sync_berry_voyage(db: Session, client: NaviguideClient) -> Voyage:
     ):
         # The hydrated database survives worker restarts and is preferred over the bundled route.
         voyage.naviguide_state = voyage.naviguide_state | {
+            "distance_gap_nm": None,
             "degraded": True,
             "degraded_reason": f"{partner.degraded_reason}. Serving saved route.",
         }
@@ -120,18 +127,10 @@ def sync_berry_voyage(db: Session, client: NaviguideClient) -> Voyage:
 
     route = partner.route
     fallback = "cached live route" if partner.provider == "remote" else "partner snapshot"
-    if voyage is None:
-        voyage = Voyage(id=BERRY_ID, title="Berry-Mappemonde Expedition", showcase_flag=True)
-        db.add(voyage)
-    voyage.total_distance_nm = route.summary.officialTotalNm
-    voyage.departure_date = date.fromisoformat(route.summary.officialDeparture)
-    voyage.crew_size = BERRY_CREW
-    voyage.planned_route_note = "Official expedition distance and NAVIGUIDE route distance differ."
     voyage.naviguide_state = {
         "provider": partner.provider,
         "routed_distance_nm": route.summary.computedRouteNm,
-        "distance_gap_nm": route.summary.gapNm,
-        "official_source": route.summary.officialSource,
+        "official_source": "https://berrymappemonde.org",
         "route_source": route.summary.routerSource,
         "degraded": partner.degraded_reason is not None,
         "degraded_reason": (
@@ -147,7 +146,9 @@ def sync_berry_voyage(db: Session, client: NaviguideClient) -> Voyage:
             leg = VoyageLeg(
                 id=f"leg-berry-{plan.index + 1:02d}",
                 leg_index=plan.index,
-                berths_left=BERRY_CREW,
+                # Non-null storage columns. No inventory is offered for a planning line.
+                berths_total=0,
+                berths_left=0,
             )
             voyage.legs.append(leg)
         origin = _port(db, ports, routed.origin, routed.coordinates[0])
@@ -171,10 +172,7 @@ def sync_berry_voyage(db: Session, client: NaviguideClient) -> Voyage:
             )
         leg.origin_port_id = origin.id
         leg.dest_port_id = destination.id
-        leg.berths_total = BERRY_CREW
         leg.distance_nm = leg.source_distance_nm = plan.legNm
-        leg.departure_at = _utc_naive(plan.departIso)
-        leg.arrival_eta = _utc_naive(plan.arriveIso)
         line = LineString(routed.coordinates)
         leg.route = func.ST_GeogFromWKB(line.wkb) if postgres else line.wkb_hex
         leg.weather_window_json = plan.weatherWindow
@@ -198,8 +196,3 @@ def sync_berry_voyage(db: Session, client: NaviguideClient) -> Voyage:
         }
     db.flush()
     return voyage
-
-
-def _utc_naive(value: datetime) -> datetime:
-    # The existing schedule columns have no timezone. Keep their UTC storage convention.
-    return value.astimezone(UTC).replace(tzinfo=None)

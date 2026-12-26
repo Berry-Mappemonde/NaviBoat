@@ -57,6 +57,19 @@ def test_published_manifest_keeps_byok_on_hosted_otari():
     assert "otk_" not in MANIFEST.read_text()
 
 
+def test_offline_partner_summary_uses_current_expedition_facts():
+    message = agent_llm.ModelMessage(
+        role="tool",
+        name="website_get_voyage_summary",
+        content=json.dumps({"result": {"officialTotalNm": 100, "officialDeparture": "2030-01-01"}}),
+    )
+    answer = agent_llm.offline_result(message)
+    assert "illustrative planning route" in answer
+    assert "17 stopovers over approximately 39,300 nautical miles" in answer
+    assert "after a vessel is acquired" in answer
+    assert "2030-01-01" not in answer
+
+
 def _open_ingress(monkeypatch):
     monkeypatch.setattr(settings, "agent_ingress_ip_minute_requests", 10_000)
     monkeypatch.setattr(settings, "agent_ingress_minute_requests", 10_000)

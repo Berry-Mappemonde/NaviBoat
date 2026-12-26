@@ -5,12 +5,12 @@ from pathlib import Path
 import httpx
 import pytest
 from app.api.deps import get_current_user
+from app.expedition import BERRY_ID
 from app.main import app
 from app.models.enums import UserRole
 from app.models.geo import Mpa
 from app.models.user import User
 from app.models.voyage import Voyage
-from app.services.berry_voyage import BERRY_ID
 from app.services.naviguide_client import BUNDLED_SNAPSHOT, NaviguideClient, get_naviguide_client
 from fastapi.testclient import TestClient
 
@@ -26,33 +26,26 @@ def _snapshot(directory: Path):
     )
 
 
-def test_partner_schedule_reconciliation_and_unmodified_postgis_coordinates(client):
+def test_illustrative_planning_route_and_unmodified_postgis_coordinates(client):
     response = client.get(SHOWCASE)
     assert response.status_code == 200
     voyage = response.json()
     legs = voyage["legs"]
-    assert voyage["departure_date"] == "2027-05-15"
-    assert voyage["crew_size"] == 6
+    assert voyage["departure_date"] is voyage["crew_size"] is None
+    assert voyage["planned_stopovers"] == 17
     assert voyage["official_source"] == "https://berrymappemonde.org"
     assert [leg["leg_index"] for leg in legs] == list(range(16))
-    departures = [leg["departure_at"] for leg in legs]
-    assert all(earlier < later for earlier, later in zip(departures, departures[1:], strict=False))
-    assert all(leg["berths_total"] == 6 for leg in legs)
+    assert all(leg["departure_at"] is leg["arrival_eta"] is None for leg in legs)
+    assert all(leg["berths_total"] is leg["berths_left"] is None for leg in legs)
     assert [leg["offer_id"] for leg in legs] == [
         f"offer-berry-leg-{index:02d}" for index in range(1, 17)
     ]
     assert [leg["cabin_offer_id"] for leg in legs] == [
         f"offer-berry-cabin-{index:02d}" for index in range(1, 17)
     ]
-    assert (
-        voyage["total_distance_nm"],
-        voyage["routed_distance_nm"],
-        voyage["distance_gap_nm"],
-    ) == (
-        38747,
-        38624,
-        123,
-    )
+    assert voyage["total_distance_nm"] == 39_300
+    assert voyage["routed_distance_nm"] == 38624
+    assert voyage["distance_gap_nm"] is None
     assert sum(leg["source_distance_nm"] for leg in legs) == 38624
     assert all(leg["distance_nm"] == leg["source_distance_nm"] for leg in legs)
 
@@ -91,6 +84,9 @@ def test_live_sync_is_get_only_and_falls_back_after_upstream_failure(
     client: TestClient, db_session, tmp_path, monkeypatch, failure, reason
 ):
     plan, route = _snapshot(BUNDLED_SNAPSHOT)
+    # Even a live summary with a date and an unrelated headline supplies geometry only.
+    plan.update(officialDeparture="2030-01-01", officialTotalNm=100)
+    plan["legs"][0].update(departIso="2030-01-01T00:00:00Z", arriveIso="2030-01-02T00:00:00Z")
     requested = Counter()
     unavailable = False
 
@@ -150,7 +146,10 @@ def test_live_sync_is_get_only_and_falls_back_after_upstream_failure(
     assert healthy["weather_window"] == {"status": "Available"}
     assert healthy["formalities"] == ["Contact the port"]
     assert healthy["mpa_eez_alerts"]["eez_observation"]["eez"]["name"] == "Partner point result"
-    assert healthy["berths_left"] == 2
+    assert healthy["departure_at"] is healthy["arrival_eta"] is None
+    assert healthy["berths_left"] is None
+    assert client.get(SHOWCASE).json()["total_distance_nm"] == 39_300
+    assert first.berths_left == 2
     assert healthy["offer_id"] == "offer-berry-leg-01"
     offer = client.get("/api/offers/offer-berry-leg-01").json()
     assert offer["base_amount_cents"] == 12345

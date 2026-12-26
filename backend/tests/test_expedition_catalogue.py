@@ -1,11 +1,13 @@
 """Expedition offers stay on request, examples stay labelled, and the seed does not overwrite."""
 
+from datetime import date, datetime
+
+from app.expedition import BERRY_ID, EXPEDITION_DESCRIPTION
 from app.models.booking import Booking
 from app.models.enums import LegalMode, OfferType
 from app.models.offer import Offer
 from app.models.voyage import Voyage, VoyageLeg
 from app.seed.run_seed import seed_catalogue
-from app.services.berry_voyage import BERRY_ID
 from app.services.escrow import create_booking_with_escrow
 from sqlalchemy import func, select
 
@@ -20,18 +22,24 @@ def test_partner_stages_publish_crew_berths_and_cabins_without_a_tariff(client):
     assert all(offer["price_on_request"] and offer["price_source"] is None for offer in cabins)
     assert all(offer["legal_mode"] == "co_navigation" for offer in crew)
     assert all(offer["offer_type"] == "cabin" for offer in cabins)
-    assert all("Leopard 46" in offer["description"] for offer in crew + cabins)
-    assert all("not a third-party charter listing" in offer["description"] for offer in cabins)
+    assert len(offers) == 38
+    assert len(crew + cabins) == 32
+    assert all(offer["description"] == EXPEDITION_DESCRIPTION for offer in crew + cabins)
+    assert all(offer["base_amount_cents"] == 0 for offer in crew + cabins)
 
     showcase = client.get("/api/voyages/showcase/berry-mappemonde").json()
-    assert showcase["departure_date"] == "2027-05-15"
-    assert showcase["crew_size"] == 6
-    assert showcase["total_distance_nm"] == 38747
+    assert showcase["expedition_summary"] == (
+        "The Berry-Mappemonde expedition plans 17 stopovers over approximately "
+        "39,300 nautical miles. No vessel has been acquired yet. The expedition will depart "
+        "after a vessel is acquired. No date has been set. Crew berths and cabins are "
+        "priced on request."
+    )
+    for leg in showcase["legs"]:
+        assert leg["departure_at"] is leg["arrival_eta"] is None
+        assert leg["berths_left"] is leg["berths_total"] is None
     first = showcase["legs"][0]
-    assert first["departure_at"].startswith("2027-05-15")
     assert first["offer_id"] == "offer-berry-leg-01"
     assert first["cabin_offer_id"] == "offer-berry-cabin-01"
-    assert (first["berths_left"], first["berths_total"]) == (5, 6)
     refused = client.post(
         "/api/bookings",
         headers={"Idempotency-Key": "expedition-on-request"},
@@ -39,6 +47,45 @@ def test_partner_stages_publish_crew_berths_and_cabins_without_a_tariff(client):
     )
     assert refused.status_code == 422
     assert "on request" in refused.json()["detail"].lower()
+
+
+def test_saved_route_and_prior_seed_cannot_republish_a_schedule_or_inventory(client, db_session):
+    voyage = db_session.get_one(Voyage, BERRY_ID)
+    voyage.departure_date = date(2030, 1, 1)
+    voyage.crew_size = 8
+    voyage.total_distance_nm = 100
+    voyage.naviguide_state = voyage.naviguide_state | {"provider": "remote", "distance_gap_nm": 8}
+    leg = voyage.legs[0]
+    leg.departure_at = datetime(2030, 1, 1)
+    leg.arrival_eta = datetime(2030, 1, 2)
+    leg.berths_left = 4
+    leg.berths_total = 8
+    leg.offer.description = "Crew berth on the Berry-Mappemonde expedition aboard a prior vessel"
+    cabin = db_session.get_one(Offer, "offer-berry-cabin-01")
+    cabin.description = "Cabin on the Berry-Mappemonde stage from the prior plan"
+    db_session.commit()
+
+    for reseed in (False, True):
+        if reseed:
+            seed_catalogue(db_session)
+            assert leg.offer.description == cabin.description == EXPEDITION_DESCRIPTION
+            assert leg.berths_left == 4
+            assert leg.departure_at is leg.arrival_eta is None
+        summary = client.get(f"/api/voyages/{BERRY_ID}").json()
+        assert summary["total_distance_nm"] == 39_300
+        assert (
+            summary["departure_date"] is summary["crew_size"] is summary["distance_gap_nm"] is None
+        )
+        tracking = client.get(f"/api/voyages/{BERRY_ID}/tracking").json()
+        detail = client.get(f"/api/voyages/{BERRY_ID}/legs/0").json()
+        for item in (tracking, detail, summary["legs"][0]):
+            assert item["departure_at"] is item["arrival_eta"] is None
+            assert item["planned_route_note"] == "illustrative planning route"
+        assert detail["berths_left"] is detail["berths_total"] is None
+        for offer in (leg.offer, cabin):
+            public = client.get(f"/api/offers/{offer.id}").json()
+            assert public["description"] == EXPEDITION_DESCRIPTION
+            assert public["price_on_request"] is True
 
 
 def test_seed_does_not_overwrite_prices_bookings_or_publisher_offers(db_session):

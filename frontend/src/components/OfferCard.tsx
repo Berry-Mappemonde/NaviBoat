@@ -37,6 +37,7 @@ export function OfferCard({ offer, ports, selected, onSelect }: Props) {
           ? t("price.onRequest")
           : <>{t(`base.${offer.legal_mode}`)} · {money(offer.base_amount_cents, offer.currency)}</>}
       </span>
+      {offer.catalog_kind === "expedition" && <span className="meta">{t("map.route")}</span>}
       {offer.price_source && <span className="meta" data-testid="price-source">{offer.price_source}</span>}
     </button>
   );

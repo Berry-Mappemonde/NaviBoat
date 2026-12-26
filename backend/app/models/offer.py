@@ -51,7 +51,7 @@ class Offer(Base):
     deposit_amount_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # expedition: real Berry stages, price unpublished. example: labelled illustration.
+    # expedition: Berry enquiries on an illustrative planning route. example: labelled illustration.
     # publisher: an account created the row. The seed never rewrites these fields.
     catalog_kind: Mapped[str] = mapped_column(
         String(16), nullable=False, default="publisher", server_default="publisher"

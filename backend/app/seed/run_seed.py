@@ -1,30 +1,22 @@
-"""Insert the catalogue once. A later startup never rewrites an existing row.
+"""Keep the expedition listings on request along the illustrative planning route.
 
-Berry-Mappemonde stages, dates and ports come from the NAVIGUIDE partner route
-(16 stages, 38,747 nm, departure 15 May 2027, crew of 6, Leopard 46). Those
-crew berths and cabins stay on request: this seed does not invent a tariff.
-
-The other listings are examples. A deposit that sits in a published market
-range cites that range. Charter amounts on those cards are illustrations, not
-copied third-party listings. Re-running the seed does not change prices,
-titles, berths or bookings that are already stored.
+Existing prices, titles, inventory, bookings and publisher listings are preserved.
+Only the descriptions generated for the expedition are refreshed.
 """
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, prepare_storage
-from app.models.booking import Booking
+from app.expedition import EXPEDITION_DESCRIPTION, is_seed_description
 from app.models.enums import LegalMode, OfferType
 from app.models.offer import CostShareLedger, Offer
 from app.models.port import Port
 from app.models.tariff import TariffConfig
 from app.models.voyage import Voyage, VoyageLeg
 from app.money import eur_to_cents
-from app.services.berry_voyage import BERRY_CREW, sync_berry_voyage
+from app.services.berry_voyage import sync_berry_voyage
 from app.services.naviguide_client import get_naviguide_client
 
-EXPEDITION_BOAT = "Leopard 46"
 # Click&Boat help, 22 Apr 2022, as cited in docs/cahier-des-charges-mvp.md.
 DEPOSIT_RANGE_SOURCE = (
     "Example deposit, not a copied listing. It sits in the €1,000–3,000 average "
@@ -91,24 +83,26 @@ def _seed_tariff(db: Session) -> None:
     db.commit()
 
 
-def _stage_clock(leg: VoyageLeg) -> str:
-    depart = leg.departure_at.isoformat() if leg.departure_at else "unscheduled"
-    arrive = leg.arrival_eta.isoformat() if leg.arrival_eta else "unscheduled"
-    return f"{depart} to {arrive}"
-
-
 def _insert_expedition_offers(db: Session, voyage: Voyage) -> None:
-    """Add a crew berth and a cabin for each partner stage. Never update a row."""
+    """One crew and one cabin enquiry per line, independent of planned stopovers."""
     for leg in voyage.legs:
         origin = db.get_one(Port, leg.origin_port_id)
         dest = db.get_one(Port, leg.dest_port_id)
         number = leg.leg_index + 1
         crew_id = f"offer-berry-leg-{number:02d}"
         cabin_id = f"offer-berry-cabin-{number:02d}"
-        if db.get(Offer, crew_id) is None:
-            reserved = db.scalar(select(Booking.id).where(Booking.voyage_leg_id == leg.id).limit(1))
-            if reserved is None and leg.berths_left == leg.berths_total:
-                leg.berths_left = BERRY_CREW - 1
+        crew = db.get(Offer, crew_id)
+        cabin = db.get(Offer, cabin_id)
+        for existing in (crew, cabin):
+            if (
+                existing is not None
+                and existing.owner_id is None
+                and existing.catalog_kind == "expedition"
+                and existing.price_on_request
+                and is_seed_description(existing.description)
+            ):
+                existing.description = EXPEDITION_DESCRIPTION
+        if crew is None:
             db.add(
                 Offer(
                     id=crew_id,
@@ -119,13 +113,7 @@ def _insert_expedition_offers(db: Session, voyage: Voyage) -> None:
                     title=(
                         f"Berry-Mappemonde — leg {number} crew berth ({origin.name} → {dest.name})"
                     ),
-                    description=(
-                        f"Crew berth on the Berry-Mappemonde expedition aboard a {EXPEDITION_BOAT} "
-                        f"(crew of {BERRY_CREW}). Stage {origin.name} → {dest.name}, "
-                        f"{_stage_clock(leg)}. Dates, ports and distance come from the NAVIGUIDE "
-                        "partner route (16 stages, departure 15 May 2027, 38,747 nm). "
-                        "The expedition has not published a participation amount."
-                    ),
+                    description=EXPEDITION_DESCRIPTION,
                     origin_port_id=leg.origin_port_id,
                     dest_port_id=leg.dest_port_id,
                     voyage_id=voyage.id,
@@ -136,7 +124,7 @@ def _insert_expedition_offers(db: Session, voyage: Voyage) -> None:
                     is_active=True,
                 )
             )
-        if db.get(Offer, cabin_id) is None:
+        if cabin is None:
             db.add(
                 Offer(
                     id=cabin_id,
@@ -145,12 +133,7 @@ def _insert_expedition_offers(db: Session, voyage: Voyage) -> None:
                     catalog_kind="expedition",
                     price_on_request=True,
                     title=(f"Berry-Mappemonde — leg {number} cabin ({origin.name} → {dest.name})"),
-                    description=(
-                        f"Cabin on the Berry-Mappemonde stage {origin.name} → {dest.name} "
-                        f"aboard the expedition {EXPEDITION_BOAT}. The NAVIGUIDE partner route "
-                        "does not publish a cabin count or a cabin tariff. "
-                        "This is not a third-party charter listing."
-                    ),
+                    description=EXPEDITION_DESCRIPTION,
                     origin_port_id=leg.origin_port_id,
                     dest_port_id=leg.dest_port_id,
                     voyage_id=voyage.id,

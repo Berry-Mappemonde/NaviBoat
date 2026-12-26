@@ -57,6 +57,23 @@ describe("NaviBoat agent publication", () => {
     });
   });
 
+  it("keeps expedition enquiries out of quotes and demo availability", async () => {
+    const enquiry = { id: "offer-berry-leg-01", catalog_kind: "expedition", has_host: false,
+      price_on_request: true, base_amount_cents: 0, checkout_base_amount_cents: 0 };
+    const fetch = vi.fn(async () => Response.json(enquiry));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const get = readActions.find(action => action.name === "get_offer");
+      const quote = readActions.find(action => action.name === "quote_price");
+      const args = { offer_id: enquiry.id, seats_requested: 1 };
+      expect(await get.execute(args, context)).toMatchObject({ price_on_request: true, demo_eligible: false });
+      await expect(quote.execute(args, context)).rejects.toThrow("Price on request");
+      expect(fetch.mock.calls).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses API cents and the checkout price basis for the requested number of seats", async () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(Response.json({ offer_type: "voyage_leg", legal_mode: "co_navigation",

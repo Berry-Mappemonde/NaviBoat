@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import uuid4
 
+from app.expedition import EXPEDITION_DESCRIPTION, is_seed_description
 from app.models.enums import LegalMode, OfferType
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -127,6 +128,13 @@ class OfferOut(BaseModel):
     published_at: datetime | None
     commercial_invoice_requested: bool
 
+    @model_validator(mode="after")
+    def current_expedition_copy(self) -> Self:
+        # Older databases can be served with startup seeding disabled.
+        if self.catalog_kind == "expedition" and is_seed_description(self.description):
+            self.description = EXPEDITION_DESCRIPTION
+        return self
+
 
 class PublicVessel(BaseModel):
     name: str
@@ -168,8 +176,9 @@ class VoyageLegOut(BaseModel):
     origin_port_id: str
     dest_port_id: str
     distance_nm: float | None
-    berths_total: int
-    berths_left: int
+    berths_total: int | None
+    berths_left: int | None
+    planned_route_note: str | None = None
     departure_at: datetime | None = None
     arrival_eta: datetime | None = None
     offer_id: str | None = None
@@ -193,6 +202,10 @@ class VoyageOut(BaseModel):
     title: str
     showcase_flag: bool
     total_distance_nm: float | None
+    distance_is_approximate: bool | None = None
+    planned_stopovers: int | None = None
+    vessel_acquired: bool | None = None
+    expedition_summary: str | None = None
     departure_date: str | None
     crew_size: int | None
     planned_route_note: str | None

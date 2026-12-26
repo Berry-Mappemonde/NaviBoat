@@ -133,6 +133,7 @@ export function filterOffers(
     })) return false;
 
     if (!hasScheduleFilter(filters)) return true;
+    if (offer.catalog_kind === "expedition") return false;
     const leg = findOfferLeg(offer, legs);
     if (!leg) return false;
     const departure = calendarDate(leg.departure_at);

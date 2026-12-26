@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const width of [1440, 390]) {
-  test(`NAVIGUIDE voyage and unlisted leg detail at ${width}px`, async ({ page }, info) => {
+  test(`NAVIGUIDE illustrative planning route and on-request listings at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     const invalidReads: string[] = [];
     page.on("request", request => {
@@ -25,10 +25,8 @@ for (const width of [1440, 390]) {
     const showcase = page.getByRole("region", { name: "Berry-Mappemonde showcase" });
     await expect(showcase.getByRole("button", { name: /^Leg \d+ ·/ })).toHaveCount(16);
     await expect(showcase.getByRole("button", { name: "Cabin on this stage" })).toHaveCount(16);
-    const distances = showcase.getByLabel("Expedition distances");
-    for (const value of ["38,747 nm", "38,624 nm", "123 nm"]) {
-      await expect(distances.getByText(value, { exact: true })).toBeVisible();
-    }
+    await expect(showcase.getByText(/17 stopovers over approximately 39,300 nautical miles/)).toBeVisible();
+    await expect(showcase.getByText(/Availability is unconfirmed/)).toBeVisible();
     await expect(showcase.getByText("NAVIGUIDE degraded mode")).toBeVisible();
     await expect(page.locator("path.voyage-route")).toHaveCount(16);
     await expect(page.locator("path.voyage-route-fallback")).toHaveCount(0);
@@ -43,11 +41,25 @@ for (const width of [1440, 390]) {
     await expect(detail.getByText("Weather window")).toBeVisible();
     await expect(detail.getByText("Port-entry formalities")).toBeVisible();
     await expect(detail.getByText("Unavailable from NAVIGUIDE")).toHaveCount(2);
-    await expect(detail.getByText(/Marine Regions Maritime Boundaries v12/)).toBeVisible();
+    const alerts = (await response.json()).mpa_eez_alerts;
+    if (alerts.eez_source) await expect(detail.getByText(alerts.eez_source)).toBeVisible();
+    else await expect(detail.getByText("Crossing data unavailable").first()).toBeVisible();
     await expect(detail.getByText("MPA alerts")).toBeVisible();
-    await expect(detail.getByText("No linked offer")).toBeVisible();
+    await expect(detail.getByText("No linked offer")).toHaveCount(0);
+    await expect(showcase.getByTestId("price-on-request")).toHaveText("On request");
+    await expect(showcase.getByTestId("open-checkout-button")).toHaveCount(0);
     await expect(leg).toHaveAttribute("aria-pressed", "true");
     await expect(page).toHaveURL(/leg=leg-berry-11/);
+    await showcase.getByTestId("berry-cabin-10").click();
+    await expect(page).toHaveURL(/offer=offer-berry-cabin-11/);
+    await page.getByTestId("lang-switch-fr").click();
+    const french = page.getByRole("region", { name: "Vitrine Berry-Mappemonde" });
+    await expect(french.getByRole("heading", { name: "NAVIGUIDE · tracé de planification illustratif" })).toBeVisible();
+    const cabin = french.getByTestId("offer-details");
+    await expect(cabin.getByText("L'expédition Berry-Mappemonde prévoit 17 escales sur environ 39 300 milles marins. Aucun bateau n'a encore été acquis. Le départ aura lieu après l'acquisition du bateau. Aucune date n'est fixée. Places d'équipier et cabines sur demande, sans tarif publié.")).toBeVisible();
+    await expect(cabin.getByText(/Aucune disponibilité n’est confirmée/)).toBeVisible();
+    await expect(cabin.getByTestId("price-on-request")).toHaveText("Sur demande");
+    await expect(cabin.getByTestId("open-checkout-button")).toHaveCount(0);
     expect(invalidReads).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await info.attach(`p5-leg-${width}`, { body: await page.screenshot(), contentType: "image/png" });

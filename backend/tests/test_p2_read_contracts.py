@@ -66,7 +66,7 @@ def test_offers_expose_cents_without_changing_the_five_catalogue_combinations(cl
     assert leg["base_amount_cents"] == 0
     assert leg["base_amount_eur"] == 0
     assert leg["daily_cost_cap_per_person_cents"] is None
-    assert "Leopard 46" in leg["description"]
+    assert "illustrative planning route" in leg["description"]
     assert leg["zero_profit_acknowledged"] is True
     assert leg["skipper_equal_share"] is True
     assert leg["deposit_amount_cents"] is None
@@ -84,7 +84,7 @@ def test_offers_expose_cents_without_changing_the_five_catalogue_combinations(cl
     assert sample_cabin["price_source"] is None
 
 
-def test_voyage_reads_expose_known_and_unknown_leg_schedules(client):
+def test_voyage_reads_keep_demo_inventory_separate_from_expedition_enquiries(client):
     showcase_response = client.get("/api/voyages/showcase/berry-mappemonde")
     assert showcase_response.status_code == 200
     showcase = showcase_response.json()
@@ -92,9 +92,8 @@ def test_voyage_reads_expose_known_and_unknown_leg_schedules(client):
     leg = showcase["legs"][0]
     assert leg["id"] == "leg-berry-01"
     assert leg["offer_id"] == "offer-berry-leg-01"
-    assert leg["departure_at"] == "2027-05-15T12:00:00"
-    assert leg["arrival_eta"] > leg["departure_at"]
-    assert (leg["berths_left"], leg["berths_total"]) == (5, 6)
+    assert leg["departure_at"] is leg["arrival_eta"] is None
+    assert leg["berths_left"] is leg["berths_total"] is None
 
     voyages_response = client.get("/api/voyages")
     assert voyages_response.status_code == 200

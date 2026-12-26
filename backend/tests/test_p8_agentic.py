@@ -120,6 +120,7 @@ def test_provider_key_scoped_and_upstream_error_sanitized(client, monkeypatch):
         "/agent-manifest.json",
         "/links.json",
         "/naviboat.network.json",
+        "/naviboat.hocon",
         "/runtime/engine.js",
         "/site-actions.js",
         "/bridge/action-bridge.html",
@@ -127,7 +128,8 @@ def test_provider_key_scoped_and_upstream_error_sanitized(client, monkeypatch):
 )
 def test_public_artifacts_cors(client, path):
     origin = {"Origin": "https://caller.example"}
-    assert client.get(path, headers=origin).headers["access-control-allow-origin"] == "*"
+    get = client.get(path, headers=origin)
+    assert get.status_code == 200
     options = client.options(
         path,
         headers={
@@ -137,7 +139,9 @@ def test_public_artifacts_cors(client, path):
         },
     )
     assert options.status_code == 204
-    assert options.headers["access-control-allow-origin"] == "*"
+    header = "access-control-allow-origin"
+    assert options.headers[header] == get.headers[header] == "*"
+    assert "GET" in options.headers["access-control-allow-methods"]
     assert "access-control-allow-credentials" not in options.headers
 
 

@@ -1,4 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { guardLiveApi } from "./live-guard";
+
+// Even the production bundle must send simulated bookings and inference to the local copy.
+guardLiveApi({ serveFromLocal: true });
 
 const naviguide = "https://api.naviguide.fr";
 const expeditionOffer = "offer-berry-leg-01";
@@ -14,6 +18,8 @@ async function send(page: Page, text: string) {
 
 test("production CSP permits the map, keyless runtime, consent, quote and confirmed demo booking", async ({ page, context, request }) => {
   test.setTimeout(120_000);
+  const origin = new URL(process.env.P2_BASE_URL || "http://127.0.0.1:5173");
+  expect(["localhost", "127.0.0.1", "[::1]"]).toContain(origin.hostname);
   const policy = (await request.get("/")).headers()["content-security-policy"];
   expect(policy).toContain("script-src 'self';");
   expect(policy).not.toContain("unsafe-eval");
@@ -112,7 +118,7 @@ test("production CSP permits the map, keyless runtime, consent, quote and confir
   await expect(contact).toBeVisible();
   expect(partnerPaths).toEqual([]);
   await contact.getByRole("button", { name: "Allow this contact" }).click();
-  await expect(log.getByText(/NAVIGUIDE · 38,747 nm/)).toBeVisible();
+  await expect(log.getByText(/NAVIGUIDE · illustrative planning route.*17 stopovers over approximately 39,300 nautical miles/)).toBeVisible();
   expect(partnerPaths).toEqual(expect.arrayContaining([
     "/agent-manifest.json", "/naviguide_partner.network.json", "/api/voyage/summary",
   ]));

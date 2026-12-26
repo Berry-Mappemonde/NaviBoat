@@ -81,6 +81,30 @@ test.beforeEach(async ({ page }) => {
     route => route.abort());
 });
 
+test("public manifest and declared graph serve identical wildcard CORS on GET and OPTIONS", async ({ request, baseURL }) => {
+  const manifest = await (await request.get("/agent-manifest.json")).json();
+  const graph = new URL(manifest.networks[0].hocon, baseURL);
+  expect(graph.origin).toBe(new URL(baseURL!).origin);
+  for (const path of ["/agent-manifest.json", graph.pathname, "/naviboat.hocon"]) {
+    for (const origin of ["https://caller.example", "http://localhost:4000"]) {
+      const get = await request.get(path, { headers: { Origin: origin } });
+      const options = await request.fetch(path, { method: "OPTIONS", headers: {
+        Origin: origin, "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "content-type",
+      } });
+      expect(get.status()).toBe(200);
+      expect(options.status()).toBe(204);
+      for (const response of [get, options]) {
+        const headers = response.headers();
+        expect(headers["access-control-allow-origin"]).toBe("*");
+        expect(headers["access-control-allow-methods"]).toContain("GET");
+        expect(headers["access-control-allow-headers"]).toBe("*");
+        expect(headers["access-control-allow-credentials"]).toBeUndefined();
+      }
+    }
+  }
+});
+
 test("1 and 3 · publisher route delegates to a specialist and reads the real offer API", async ({ page }) => {
   const modelRequests: string[] = [];
   page.on("request", request => {
