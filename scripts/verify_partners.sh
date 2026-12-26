@@ -25,12 +25,12 @@ header() {
 
 probe() {
   local method=$1 url=$2 status allow methods headers
-  local preflight=()
+  local request_headers=(-H "Origin: $origin")
   if [[ $method == OPTIONS ]]; then
-    preflight=(-H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: content-type')
+    request_headers+=(-H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: content-type')
   fi
   if ! status=$(curl -sS --proto '=https' --connect-timeout 5 --max-time 15 \
-    --request "$method" -H "Origin: $origin" "${preflight[@]}" \
+    --request "$method" "${request_headers[@]}" \
     --dump-header "$work/headers" --output "$work/body" --write-out '%{http_code}' "$url"); then
     printf '  %s %s HTTP %s (connection or TLS failure)\n' "$method" "$url" "$status"
     return 1
@@ -42,8 +42,7 @@ probe() {
     [[ $status == 200 ]]
   else
     methods=$(header access-control-allow-methods)
-    headers=$(header access-control-allow-headers)
-    headers=${headers,,}
+    headers=$(header access-control-allow-headers | tr '[:upper:]' '[:lower:]')
     [[ $status == 200 || $status == 204 ]] &&
       [[ ,${methods//[[:space:]]/}, == *,GET,* ]] &&
       [[ $headers == '*' || ,${headers//[[:space:]]/}, == *,content-type,* ]]
@@ -68,7 +67,9 @@ PY
     return 1
   fi
   read -r host base network <<< "$info"
-  if timeout 6 getent ahosts "$host" >/dev/null; then
+  if ! command -v timeout >/dev/null || ! command -v getent >/dev/null; then
+    printf '  DNS %s checked by curl only\n' "$host"
+  elif timeout 6 getent ahosts "$host" >/dev/null; then
     printf '  DNS %s resolved\n' "$host"
   else
     printf '  DNS %s unavailable on this host\n' "$host"

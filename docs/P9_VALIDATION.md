@@ -95,7 +95,7 @@ Cloud egress required a controlled raster response at the allowlisted OpenStreet
 | Simulated escrow and payout | P6 exercised authorization, scheduled capture, arrival, payout, deposit release and the simulated VAT invoice. P7 exercised the cancellation and refund paths. |
 | Branding | The application source and built marketplace were scanned for competitor names and branding. They display NaviBoat, the named partner integrations and required data/software attributions. |
 
-The official Berry-Mappemonde headline remains 38,747 nm, 15 May 2027 and six crew. The shortlist, route itinerary, offers, inventory and pricing examples are marked as planning or simulation data.
+The Berry-Mappemonde expedition plans 17 stopovers over approximately 39,300 nautical miles. No vessel has been acquired yet. The expedition will depart after a vessel is acquired. No date has been set. Crew berths and cabins are priced on request. The map shows an illustrative planning route. Availability remains unconfirmed.
 
 ## Reproduction
 

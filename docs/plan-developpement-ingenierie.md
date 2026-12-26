@@ -3,13 +3,15 @@
 > Verified baseline: `Berry-Mappemonde/NaviBoat`, branch `main`, commit `cdbf0a49` (green CI, 2 December 2026, Toronto time, UTC−5).
 > Written 2 December 2026. Steering document: update at each milestone. Not pushed to GitHub.
 
-Reference figures (authorized only): Berry-Mappemonde expedition **38,747 nm**, departure **15 May 2027**, **crew of 6**; Blue Intelligence **31,780 marinas**, **4,195 MPAs**, **285 EEZs**; pricing **cost + €0.01**.
+The Berry-Mappemonde expedition plans 17 stopovers over approximately 39,300 nautical miles. No vessel has been acquired yet. The expedition will depart after a vessel is acquired. No date has been set. Crew berths and cabins are priced on request.
+
+Blue Intelligence reference figures are **31,780 marinas**, **4,195 MPAs** and **285 EEZs**. Pricing follows **cost + €0.01**.
 
 ---
 
 ## 1. Summary
 
-The merged MVP is a functional prototype aligned with ADR-001 (unified typed offer, Mode A / Mode B, cost + €0.01 calculation, simulated escrow, Berry-Mappemonde showcase), but everything runs on SQLite with `create_all`, no users, no real PSP, and 20 sample ports. The plan industrializes across six milestones (M1 → M6) and 10 two-week sprints, 7 December 2026 through 7 May 2027, with hypercare 10–14 May 2027 ahead of the **15 May 2027** departure.
+The merged MVP is a functional prototype aligned with ADR-001 (unified typed offer, Mode A / Mode B, cost + €0.01 calculation, simulated escrow, Berry-Mappemonde showcase), but everything runs on SQLite with `create_all`, no users, no real PSP, and 20 sample ports. The plan industrializes across six milestones (M1 → M6) and 10 two-week sprints, 7 December 2026 through 7 May 2027, with hypercare 10–14 May 2027.
 
 | Indicator (commit `cdbf0a49`) | Value |
 | --- | --- |
@@ -17,7 +19,7 @@ The merged MVP is a functional prototype aligned with ADR-001 (unified typed off
 | SQLAlchemy tables | 8 |
 | pytest tests | 14 (green) |
 | Seed ports | 20 (of 31,780 Blue Intelligence marinas) |
-| Seed offers | 16 (10 Berry-Mappemonde legs + 2 “hop” legs + 4 Mode B offers) |
+| Seed offers (current catalogue) | 38 including 32 expedition listings on request and six labelled examples |
 
 ---
 
@@ -81,7 +83,7 @@ Enums (`models/enums.py`): `OfferType` (4), `LegalMode` (2, ADR alias `cost_shar
 - `services/pricing.py`: `Decimal` + `ROUND_HALF_UP`, `total = base + psp + naviboat_fee`, tariff read from `TariffConfig` (created on the fly if missing).
 - `services/escrow.py`: in-memory transaction state machine, no PSP.
 - `services/validation.py`: Mode A / Mode B rules applied only at `POST /bookings`.
-- `seed/run_seed.py`: 20 ports, showcase voyage (**38,747 nm**, **15 May 2027**, **crew of 6**, 10 legs), `voyage-med-hop`, `voyage-atlantic-hop`, 4 Mode B offers.
+- `seed/run_seed.py` links the expedition listings to the illustrative planning route. Examples include `voyage-med-hop`, `voyage-atlantic-hop` and four Mode B listings.
 - Frontend React 18 + Vite 5 + TypeScript 5.6 + `react-leaflet` 4: `explore` / `berry` views, filters, price breakdown, straight polylines between ports, OSM tiles without key.
 - CI `.github/workflows/ci.yml`: `backend` job (Python 3.11, pytest) and `frontend` job (Node 20, typecheck + build); push on `main` and `"paypal-*"`.
 
@@ -96,7 +98,7 @@ Enums (`models/enums.py`): `OfferType` (4), `LegalMode` (2, ADR alias `cost_shar
 | G5 | Mode A/B compliance only at checkout | `assert_offer_valid` in `create_booking` | High |
 | G6 | commercial `voyage_leg` accepted with NUC OR insurance (ADR requires all proofs) | `validation.py` | High |
 | G7 | `berths_left` never decremented, no concurrency lock | `create_booking_with_escrow` | High |
-| G8 | Sum of 10 seed legs `distance_nm` = 25,700 nm, different from total **38,747 nm**; identical `departure_at` for all 10 legs | `BERRY_LEG_CHAIN`, `base_depart` | Medium |
+| G8 | Keep the expedition estimate separate from the sum of map distances | `berry_voyage.py`, `naviguide_client.py` | Medium |
 | G9 | Floating bbox without spatial index or antimeridian; front loads `limit=500` ports at once | `routes/ports.py`, `api.ts` | Medium |
 | G10 | `offer-skippered-cannes` titled “Cannes” but `origin_port_id = port-split` | `_seed_sample_offers` | Low |
 | G11 | Hard-coded CORS, naive `datetime.utcnow`, fee labels in English | `main.py`, models, `pricing.py` | Low |
@@ -243,9 +245,9 @@ Frontend: `frontend/src/map/` (`useViewportPorts` hook with debounced `moveend`,
 
 ### 6.2 NAVIGUIDE Simulator
 
-- Client `backend/app/services/naviguide_client.py` (HTTP, timeouts, retries, cache): route, distance, ETA, weather windows per leg.
-- `voyage_legs.route geography(LineString)` + computed `distance_nm`; front draws real route instead of straight segments.
-- Berry-Mappemonde showcase: voyage `voyage-berry-mappemonde` (**38,747 nm**, departure **15 May 2027**, **crew of 6**); invariant test: sum of legs = **38,747 nm**, ascending `departure_at`, `berths_total` = **6**.
+- Read the NAVIGUIDE geometry, distances and available weather windows through `backend/app/services/naviguide_client.py`.
+- The map draws the illustrative planning route from `voyage_legs.route geography(LineString)` and labels straight-line estimates.
+- For `voyage-berry-mappemonde`, test the approved expedition facts separately from the map geometry. The public API leaves dates, crew size and berth counts null.
 - Degraded mode if NAVIGUIDE unavailable: last known route + banner.
 
 ---
@@ -300,18 +302,18 @@ Commit `cdbf0a49`, 14 endpoints, 8 tables, 14 green tests, backend + frontend CI
 - DoD: Hypothesis property tests green; no double debit under webhook replay; 7-day sandbox reconciliation at 0 variance; auto void tested; invoices Mode B only.
 
 ### M5 — NAVIGUIDE, Berry-Mappemonde showcase & booking flow (S7–S9)
-- Goals: real routes, coherent showcase, full Mode A and Mode B checkout.
+- Show the illustrative planning route and test Mode A and Mode B checkout on example offers.
 - Deliverables: `backend/app/services/naviguide_client.py`, migration `voyage_legs.route`, `frontend/src/pages/{Checkout,Booking,Ledger}.tsx`, `frontend/e2e/` (Playwright).
 - Dependencies: M3, M4.
 - Estimate: 9 agent-days.
-- DoD: sum of legs = **38,747 nm**; departure **15 May 2027**; `berths_total` = **6**; E2E “book Mode A leg” and “book Mode B cabin” green in CI.
+- Verify 32 expedition listings on request with no confirmed availability and passing Mode A and Mode B checkout tests on examples.
 
 ### M6 — Pre-production, security & launch (S9–S10 + hypercare)
 - Goals: staging + prod, observability, security, load, runbooks.
 - Deliverables: `render.yaml` (or equivalent), `backend/app/observability.py`, `.github/workflows/deploy.yml`, `docs/runbooks/`.
 - Dependencies: M4, M5.
 - Estimate: 7 agent-days.
-- DoD: feature freeze 30 April 2027; ZAP baseline no high alerts; load test passed; backup restore tested; prod open before **15 May 2027**.
+- Verify the 30 April 2027 feature freeze, ZAP baseline with no high alerts, load testing and backup restoration before launch.
 
 ---
 
@@ -336,7 +338,7 @@ Constraints: max 3 concurrent cloud agents, one PR = one topic, green CI before 
 | #14 | 5 | `feat(psp)` signed webhooks + `psp_events` | `routes/webhooks.py` | #12, #13 | 1.5 d |
 | #15 | 5 | `feat(escrow)` state machine v2 + auto void + reconciliation | `services/escrow.py`, `services/reconciliation.py` | #11–#14 | 3 d |
 | #16 | 5 | `feat(billing)` Mode B invoices + VAT + justified Mode A ledger | `models/invoice.py`, `services/cost_share.py` | #7, #11 | 2.5 d |
-| #17 | 6 | `feat(naviguide)` client + LineString routes + **38,747 nm** showcase | `services/naviguide_client.py`, seed | #8 | 2.5 d |
+| #17 | 6 | `feat(naviguide)` client and LineString geometry for the illustrative planning route | `services/naviguide_client.py`, seed | #8 | 2.5 d |
 | #18 | 6 | `feat(checkout)` booking flow + Playwright | `frontend/src/pages/`, `frontend/e2e/` | #10, #15 | 3 d |
 | #19 | 6 | `feat(obs)` OpenTelemetry + Sentry + JSON logs | `app/observability.py`, front | #2 | 1.5 d |
 | #20 | 7 | `chore(deploy)` staging + prod + zero-downtime migrations | `render.yaml`, `deploy.yml` | #3, #19 | 2 d |
@@ -400,11 +402,11 @@ concurrency:
 | R3 | Fund custody status (payment intermediation) | Medium | Critical | Funds only at licensed PSP, legal validation of Connect setup |
 | R4 | EEZ data license for commercial use | Medium | High | Review `LICENSE_EEZ_v12.txt`, attribution, alternative if restricted |
 | R5 | Map performance (31,780 points + polygons) | Medium | Medium | GiST, clustering, MVT, cache, p95 budgets |
-| R6 | Showcase inconsistency (seed legs ≠ **38,747 nm**) | Certain | Medium | NAVIGUIDE route + invariant test (PR #17) |
+| R6 | Planning data presented as confirmed expedition facts | Medium | Medium | Separate map geometry and expedition facts in the API and tests |
 | R7 | Forged or expired Mode B credentials | Medium | High | Manual review, monitored expiry, checkout block |
 | R8 | VAT, DAC7, invoicing | Medium | High | Tax counsel, DAC7 export, Mode B invoices only |
 | R9 | Merge conflicts with 3 parallel agents | High | Medium | Waves, file ownership, atomic PRs |
-| R10 | Slip before **15 May 2027** | Medium | High | Freeze 30 April 2027, priority showcase + Mode A |
+| R10 | Release delay | Medium | High | Freeze 30 April 2027, priority showcase + Mode A |
 | R11 | PII leak (documents, certificates) | Low | Critical | Encryption, signed URLs, RBAC access, audit |
 | R12 | NAVIGUIDE dependency | Medium | Medium | Cache, degraded mode, versioned API contract |
 

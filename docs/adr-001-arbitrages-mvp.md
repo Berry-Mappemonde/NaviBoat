@@ -80,13 +80,9 @@ Offer typing and legal regime are linked but not merged:
 
 No closed pilot basin. The map is global at launch, backed by Blue Intelligence’s **31,780 marinas**, **4,195 marine protected areas**, and **285 EEZs**. A zone with no listings must not empty the map: ports, MPAs, and formalities remain browsable.
 
-In parallel, NaviBoat highlights, editorially and in product, the **official Berry-Mappemonde expedition route** as the inaugural multi-leg showcase voyage:
+The Berry-Mappemonde expedition plans 17 stopovers over approximately 39,300 nautical miles. No vessel has been acquired yet. The expedition will depart after a vessel is acquired. No date has been set. Crew berths and cabins are priced on request.
 
-- **38,747 nautical miles**;
-- departure **15 May 2027**;
-- **crew of 6**.
-
-This route serves as the first living inventory (legs, ports of call, weather windows, formalities), as a demonstrator of per-leg matching and escrow, and as an acquisition story. It is not a geographic limitation: it sits on the world map; it does not replace it.
+NaviBoat shows the NAVIGUIDE geometry as an **illustrative planning route**. Its 32 expedition listings accept enquiries only. They do not promise availability. Use the labelled examples to simulate checkout.
 
 ### Decision 4 — Aggressive pricing: cost + €0.01
 
@@ -161,7 +157,7 @@ Specific consequences of decision 4:
 
 - Single map-first search, worldwide, wired to Leaflet and Blue Intelligence, with `offer_type` and `legal_mode` filters.
 - Each listing prominently shows legal regime (“Cost-sharing — co-navigation” or “Commercial offer — charter / rental”); in Mode A, per-day, per-person cap.
-- Official Berry-Mappemonde route (**38,747 nautical miles**, departure **15 May 2027**, **crew of 6**) has a dedicated showcase (itinerary, legs, ports, NAVIGUIDE weather, formalities) and is bookable like other voyages.
+- The Berry-Mappemonde showcase displays the illustrative planning route, ports and any available weather or formalities. Its listings stay on request.
 - In a zone with no offer, the map still shows ports, MPAs, and EEZs rather than an empty state.
 - Checkout shows cost + PSP fees + €0.01 breakdown before confirmation.
 
@@ -185,6 +181,6 @@ Specific consequences of decision 4:
 - Do not hard-code any NaviBoat fee; any change (including dropping the one-cent fee) goes through `TariffConfig`.
 - Pass through real PSP fees with documented rounding, displayed to the cent.
 - Do not limit search to a basin; use Blue Intelligence as the world map layer from first deploy.
-- Treat the Berry-Mappemonde route as inaugural showcase (**38,747 nautical miles**, departure **15 May 2027**, **crew of 6**), not the only inventory.
-- In product, marketing, and documentation, use only official figures here for the expedition (**38,747 nautical miles**, **15 May 2027**, **crew of 6**) and Blue Intelligence (**31,780 marinas**, **4,195 MPAs**, **285 EEZs**).
+- Keep Berry-Mappemonde as the inaugural showcase alongside other inventory.
+- Use the [approved EN/FR expedition wording](../README.md#berry-mappemonde) and the Blue Intelligence reference figures (**31,780 marinas**, **4,195 MPAs**, **285 EEZs**).
 - Do not carry insurance risk at launch, do not hold user funds outside a licensed PSP, and do not scrape competitor listings or private APIs.
