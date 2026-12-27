@@ -58,7 +58,11 @@ async function networkHits(guard: Guard) {
 }
 
 export function guardLiveApi(options: { serveFromLocal?: boolean } = {}) {
-  const local = options.serveFromLocal ? process.env.P2_BASE_URL || "http://127.0.0.1:5173" : undefined;
+  const base = new URL(process.env.P2_BASE_URL || "http://127.0.0.1:5173");
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)) {
+    throw new Error("Use a loopback test server with disposable storage for browser simulations.");
+  }
+  const local = options.serveFromLocal ? base.origin : undefined;
   const guard: Guard = { hits: [], rerouted: [], seen: [], handled: new Set() };
   test.beforeEach(async ({ context }) => {
     guard.hits = [];
