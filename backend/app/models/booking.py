@@ -1,12 +1,38 @@
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, false
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 from app.models.enums import BookingStatus, CaptureTrigger, EscrowStatus
 from app.money import cents_to_eur
 from app.time_utils import utc_now
+
+
+class ModeADemoReservation(Base):
+    """Confirmed assistant simulations, outside the passenger and escrow ledgers."""
+
+    __tablename__ = "mode_a_demo_reservations"
+    __table_args__ = (
+        CheckConstraint("seats BETWEEN 1 AND 3", name="ck_mode_a_demo_seats"),
+        CheckConstraint("total_amount_cents > 0", name="ck_mode_a_demo_total"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    offer_id: Mapped[str] = mapped_column(ForeignKey("offers.id"))
+    seats: Mapped[int] = mapped_column(Integer)
+    total_amount_cents: Mapped[int] = mapped_column(BigInteger)
+    simulated_reference: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class Booking(Base):

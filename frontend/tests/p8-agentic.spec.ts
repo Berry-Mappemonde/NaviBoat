@@ -128,6 +128,13 @@ test("1 and 3 · publisher route delegates to a specialist and reads the real of
 });
 
 test("3 · demo reservation waits for runtime approval and sends one idempotent write", async ({ page }) => {
+  const seats = async () => {
+    const response = await page.request.get("/api/voyages/voyage-med-hop");
+    expect(response.ok()).toBe(true);
+    return (await response.json()).legs[0].berths_left;
+  };
+  const before = await seats();
+  expect(before).toEqual(expect.any(Number));
   const writes: string[] = [];
   page.on("request", request => {
     if (new URL(request.url()).pathname === "/api/bookings/demo") {
@@ -155,6 +162,9 @@ test("3 · demo reservation waits for runtime approval and sends one idempotent 
   const review = page.getByRole("dialog").filter({ hasText: "Review demo reservation" });
   await expect(review).toContainText("No payment");
   await expect(review).toContainText(offerId);
+  await expect(review).toContainText("Example");
+  await expect(review).toContainText("Mode A · Co-navigation");
+  await expect(review).toContainText("Shared seats and the ship’s cash box stay unchanged");
   expect(writes).toEqual([]);
   await review.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("log").getByText("No demo reservation was confirmed.")).toBeVisible();
@@ -163,7 +173,10 @@ test("3 · demo reservation waits for runtime approval and sends one idempotent 
   await expect(review).toBeVisible();
   const receipt = page.waitForResponse(response => new URL(response.url()).pathname === "/api/bookings/demo");
   await review.getByRole("button", { name: "Confirm actions" }).click();
-  expect(await (await receipt).json()).toMatchObject({ simulation: true, status: "confirmed", offer_id: offerId });
+  expect(await (await receipt).json()).toMatchObject({
+    simulation: true, status: "confirmed", offer_id: offerId, booking_id: expect.stringMatching(/^demo_/),
+  });
+  expect(await seats()).toBe(before);
   expect(writes).toEqual([expect.stringMatching(/^[a-f0-9-]+:0$/)]);
   await expect(page.getByRole("log").getByText("Demo reservation confirmed", { exact: false })).toBeVisible();
 });
@@ -463,6 +476,7 @@ test("a third-party caller reads the export and completes a demo in NaviBoat’s
     expected_total_amount_cents: price.total_amount_cents,
   });
   await expect(popup.getByRole("heading", { name: `Review demo reservation requested by ${caller}` })).toBeVisible();
+  await expect(popup.getByText(/Example .*Mode B · Commercial charter/)).toBeVisible();
   expect(writes).toEqual([]);
   await popup.getByRole("button", { name: "Confirm actions" }).click();
   expect(await result).toMatchObject({ ok: true, value: {

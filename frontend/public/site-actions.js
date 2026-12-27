@@ -115,7 +115,7 @@ export const readActions = [
         "skipper_equal_share", "zero_profit_acknowledged", "deposit_amount_cents",
       ]),
       checkout_base_amount_cents: offer.price_on_request ? null : offer.checkout_base_amount_cents,
-      demo_eligible: offer.has_host === false && !offer.price_on_request };
+      demo_eligible: demoEligible(offer) };
     }),
   read("check_compliance", "Read NaviBoat’s structural compliance result for an offer. This is not legal advice.",
     schema({ offer_id: id }, ["offer_id"]),
@@ -147,11 +147,22 @@ export const readActions = [
     }),
 ];
 
+function demoEligible(offer) {
+  return offer.catalog_kind === "example" && offer.is_active === true && offer.has_host === false &&
+    !offer.price_on_request && (offer.legal_mode === "commercial_charter" ||
+      (offer.legal_mode === "co_navigation" && offer.id === "offer-leg-med-modea"));
+}
+
 export async function reviewDemo(args, signal = AbortSignal.timeout(8000)) {
   try {
     const offer = await getOffer(args.offer_id, signal);
-    if (offer.has_host !== false || offer.legal_mode !== args.legal_mode) {
+    if (!demoEligible(offer) || offer.legal_mode !== args.legal_mode) {
       return { ok: false, reason: "Select a NaviBoat demo offer in the quoted legal mode." };
+    }
+    const modeA = offer.legal_mode === "co_navigation";
+    if (modeA && (!Number.isInteger(args.seats_requested) ||
+        args.seats_requested < 1 || args.seats_requested > 3)) {
+      return { ok: false, reason: "The Mode A simulation allows one to three guest seats." };
     }
     const price = await quote(offer, args.seats_requested, signal);
     if (price.total_amount_cents !== args.expected_total_amount_cents) {
@@ -163,7 +174,12 @@ export async function reviewDemo(args, signal = AbortSignal.timeout(8000)) {
       return { ok: false, reason: wholeBoat ? "Provide a valid date range for the whole boat."
         : "Seat reservations use the dates of the published leg." };
     }
-    return { ok: true, title: offer.title, price };
+    const scope = modeA
+      ? "Mode A · Co-navigation. Shared seats and the ship’s cash box stay unchanged."
+      : "Mode B · Commercial charter. This simulation uses the example’s shared availability.";
+    const description = `Example · ${offer.title} · ${price.total_amount_cents} EUR cents. ` +
+      `Simulated reservation. No payment. ${scope}`;
+    return { ok: true, title: offer.title, price, description };
   } catch (error) {
     return { ok: false, reason: error instanceof ApiRefusal ? error.message : "Could not verify the demo quote." };
   }
