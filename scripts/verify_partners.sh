@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if (($# == 0)); then
+# Compare the static origin and the API with the same browser-style preflight.
+# Only GET and OPTIONS on discovery artifacts. No inference or booking requests.
+if [[ ${1:-} == --naviboat ]]; then
+  [[ $# == 1 ]] || { printf 'Usage: %s --naviboat\n' "$0" >&2; exit 2; }
+  set -- https://naviboat.onrender.com/naviboat https://naviboat-api.onrender.com/naviboat
+elif (($# == 0)); then
   set -- \
     https://api.naviguide.fr/naviguide_partner \
     https://api.blueintelligence.online/blue_intelligence_partner
@@ -29,7 +34,7 @@ probe() {
   if [[ $method == OPTIONS ]]; then
     request_headers+=(-H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: content-type')
   fi
-  if ! status=$(curl -sS --proto '=https' --connect-timeout 5 --max-time 15 \
+  if ! status=$(curl -q -sS --proto '=https' --connect-timeout 5 --max-time 15 \
     --request "$method" "${request_headers[@]}" \
     --dump-header "$work/headers" --output "$work/body" --write-out '%{http_code}' "$url"); then
     printf '  %s %s HTTP %s (connection or TLS failure)\n' "$method" "$url" "$status"
@@ -38,6 +43,10 @@ probe() {
   allow=$(header access-control-allow-origin)
   printf '  %s %s HTTP %s, Access-Control-Allow-Origin %s\n' "$method" "$url" "$status" "${allow:-missing}"
   [[ $allow == '*' ]] || return 1
+  if [[ -n $(header access-control-allow-credentials) ]]; then
+    printf '  Unexpected credentials header on a public discovery resource\n'
+    return 1
+  fi
   if [[ $method == GET ]]; then
     [[ $status == 200 ]]
   else
