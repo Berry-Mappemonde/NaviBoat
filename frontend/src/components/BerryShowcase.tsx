@@ -102,7 +102,7 @@ export function BerryShowcase({ voyage, ports, offers, activeLegId, onSelectLeg,
               </button>
               {leg.cabin_offer_id && (
                 <button type="button" className="secondary" data-testid={`berry-cabin-${leg.leg_index}`}
-                  onClick={() => onSelectCabin(leg)}>{t("berry.cabinOnStage")}</button>
+                  onClick={() => onSelectCabin(leg)}>{t("berry.cabinOnLeg")}</button>
               )}
               {selected && (detail ? <LegDetail leg={detail} ports={ports} /> : detailStatus)}
               {selected && offerDetails}

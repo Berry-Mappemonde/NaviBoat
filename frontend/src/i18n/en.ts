@@ -103,7 +103,7 @@ export const en = {
   "berry.title": "Berry-Mappemonde expedition",
   "berry.facts": "The Berry-Mappemonde expedition plans 17 stopovers over approximately 39,300 nautical miles. No vessel has been acquired yet. The expedition will depart after a vessel is acquired. No date has been set. Crew berths and cabins are priced on request.",
   "berry.offers": "Crew berths and cabins",
-  "berry.cabinOnStage": "Cabin on this stage",
+  "berry.cabinOnLeg": "Cabin on this leg",
   "details.demoListing": "Demonstration listing · estimated pricing and sample declarations.",
   "details.inactive": "This offer is inactive.",
   "details.product.bareboat": "Whole-boat rental. No skipper is supplied with this offer.",

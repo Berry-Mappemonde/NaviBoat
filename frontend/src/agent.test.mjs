@@ -86,6 +86,7 @@ describe("NaviBoat agent publication", () => {
       });
       expect(summary).toEqual({
         planned_route_note: voyage.planned_route_note, routed_distance_nm: 38624,
+        routed_distance_nm_label: "Length of the illustrative route on the map, in nautical miles",
         naviboat_expedition_summary: voyage.expedition_summary, planned_stopovers: 17,
       });
     } finally {

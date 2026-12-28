@@ -24,7 +24,7 @@ for (const width of [1440, 390]) {
     await page.goto("/?view=berry");
     const showcase = page.getByRole("region", { name: "Berry-Mappemonde showcase" });
     await expect(showcase.getByRole("button", { name: /^Leg \d+ ·/ })).toHaveCount(16);
-    await expect(showcase.getByRole("button", { name: "Cabin on this stage" })).toHaveCount(16);
+    await expect(showcase.getByRole("button", { name: "Cabin on this leg" })).toHaveCount(16);
     await expect(showcase.getByText(/17 stopovers over approximately 39,300 nautical miles/)).toBeVisible();
     await expect(showcase.getByText(/Availability is unconfirmed/)).toBeVisible();
     await expect(showcase.getByText("NAVIGUIDE degraded mode")).toBeVisible();
@@ -52,6 +52,7 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL(/offer=offer-berry-cabin-11/);
     await page.getByTestId("lang-switch-fr").click();
     const french = page.getByRole("region", { name: "Vitrine Berry-Mappemonde" });
+    await expect(french.getByRole("button", { name: "Cabine sur cette étape" })).toHaveCount(16);
     await expect(french.getByRole("heading", { name: "NAVIGUIDE · tracé de planification illustratif" })).toBeVisible();
     const cabin = french.getByTestId("offer-details");
     await expect(cabin.getByText("L'expédition Berry-Mappemonde prévoit 17 escales sur environ 39 300 milles marins. Aucun bateau n'a encore été acquis. Le départ aura lieu après l'acquisition du bateau. Aucune date n'est fixée. Places d'équipier et cabines sur demande, sans tarif publié.")).toBeVisible();

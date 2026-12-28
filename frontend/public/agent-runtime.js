@@ -202,7 +202,10 @@ class NaviBoatEngine extends Engine {
         await registerRemoteActions(this.actions, { base, network: name }, manifest);
         for (const [key, action] of this.actions.entries) {
           if (action.base !== base) continue;
-          if (action.effect !== "read") this.actions.entries.delete(key);
+          // The partner's dated legs are obsolete. Keep NaviBoat's local planning route available.
+          const datedLegs = name === "naviguide_partner" &&
+            (action.name === "list_voyage_legs" || action.name === "get_voyage_leg");
+          if (action.effect !== "read" || datedLegs) this.actions.entries.delete(key);
           else if (name === "naviguide_partner" && action.name === "get_voyage_summary") {
             const execute = action.execute;
             action.execute = async (args, context) =>

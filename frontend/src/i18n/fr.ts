@@ -105,7 +105,7 @@ export const fr: Messages = {
   "berry.title": "Expédition Berry-Mappemonde",
   "berry.facts": "L'expédition Berry-Mappemonde prévoit 17 escales sur environ 39 300 milles marins. Aucun bateau n'a encore été acquis. Le départ aura lieu après l'acquisition du bateau. Aucune date n'est fixée. Places d'équipier et cabines sur demande, sans tarif publié.",
   "berry.offers": "Places d’équipier et cabines",
-  "berry.cabinOnStage": "Cabine sur cette étape",
+  "berry.cabinOnLeg": "Cabine sur cette étape",
   "details.demoListing": "Annonce de démonstration · prix estimés et déclarations d’exemple.",
   "details.inactive": "Cette offre est inactive.",
   "details.product.bareboat": "Location du bateau entier. Aucun skipper n’est fourni avec cette offre.",

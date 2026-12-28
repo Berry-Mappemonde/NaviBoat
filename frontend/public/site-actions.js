@@ -90,6 +90,7 @@ export async function planningSummary(partner, signal) {
   return {
     planned_route_note: voyage.planned_route_note,
     routed_distance_nm: partner.computedRouteNm,
+    routed_distance_nm_label: "Length of the illustrative route on the map, in nautical miles",
     naviboat_expedition_summary: voyage.expedition_summary,
     planned_stopovers: voyage.planned_stopovers,
   };
