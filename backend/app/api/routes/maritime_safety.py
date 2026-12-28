@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 
 from app.api.deps import CurrentUser, DbSession
+from app.expedition import BERRY_ID, PLANNING_ROUTE
 from app.models.booking import Booking
 from app.models.enums import BookingStatus
 from app.models.offer import Offer
@@ -31,6 +32,7 @@ class TrackingOut(BaseModel):
     status: TrackingStatus
     source: Literal["naviguide"] | None = None
     demo_mode: Literal[True] = True
+    planned_route_note: str | None = None
     departure_at: datetime | None = None
     arrival_eta: datetime | None = None
     route_point_count: int = 0
@@ -68,6 +70,8 @@ def _select_leg(voyage: Voyage, leg_index: int | None, now: datetime) -> VoyageL
             if leg.leg_index == leg_index:
                 return leg
         raise HTTPException(404, "Voyage leg not found.")
+    if voyage.id == BERRY_ID:
+        return next(iter(voyage.legs), None)
     for leg in voyage.legs:
         arrival = _utc(leg.arrival_eta)
         if arrival is None or now < arrival:
@@ -99,8 +103,11 @@ def _tracking(voyage: Voyage, leg: VoyageLeg | None, now: datetime) -> TrackingO
     )
     if leg is None:
         return result
-    departure, arrival = _utc(leg.departure_at), _utc(leg.arrival_eta)
-    result.departure_at, result.arrival_eta = departure, arrival
+    if voyage.id == BERRY_ID:
+        result.planned_route_note = PLANNING_ROUTE
+    else:
+        result.departure_at, result.arrival_eta = _utc(leg.departure_at), _utc(leg.arrival_eta)
+    departure, arrival = result.departure_at, result.arrival_eta
     geometry = route_geojson(leg.route)
     if not geometry or not geometry["coordinates"]:
         return result

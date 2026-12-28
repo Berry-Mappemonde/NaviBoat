@@ -48,8 +48,8 @@ export function VoyageTracker({ tracking, token, onAccount }: {
         <dl className="facts">
           <dt>{t("Latitude / longitude")}</dt><dd>{position.lat.toFixed(4)}, {position.lon.toFixed(4)}</dd>
           <dt>{t("Last simulated update")}</dt><dd>{time(position.last_known_at)}</dd>
-          <dt>{t("Scheduled departure")}</dt><dd>{time(tracking.departure_at)}</dd>
-          <dt>{t("Estimated arrival")}</dt><dd>{time(tracking.arrival_eta)}</dd>
+          {tracking.departure_at && <><dt>{t("Scheduled departure")}</dt><dd>{time(tracking.departure_at)}</dd></>}
+          {tracking.arrival_eta && <><dt>{t("Estimated arrival")}</dt><dd>{time(tracking.arrival_eta)}</dd></>}
         </dl>
         {token ? <button type="button" className="secondary" disabled={busy}
           onClick={() => ask({ action: "Record emergency alert", target: tracking.voyage_id, simulation: false,

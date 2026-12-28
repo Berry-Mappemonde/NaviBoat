@@ -110,6 +110,10 @@ export interface Voyage extends RouteStatus {
   title: string;
   showcase_flag: boolean;
   total_distance_nm: number | null;
+  distance_is_approximate: boolean | null;
+  planned_stopovers: number | null;
+  vessel_acquired: boolean | null;
+  expedition_summary: string | null;
   departure_date: string | null;
   crew_size: number | null;
   planned_route_note: string | null;

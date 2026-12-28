@@ -12,7 +12,7 @@ from threading import Lock
 from typing import Any, Literal
 
 import httpx
-from pydantic import AwareDatetime, BaseModel
+from pydantic import BaseModel
 from shapely.geometry import LineString, MultiLineString, Point, shape
 from shapely.strtree import STRtree
 
@@ -28,20 +28,20 @@ FAILURE_TTL_SECONDS = 30
 Position = tuple[float, float]
 
 
+# Preserve the existing pairs of listing IDs when refreshing the illustrative planning route.
+PLANNING_LEG_COUNT = 16
+
+
 class Summary(BaseModel):
+    """Only the route geometry and its own measurements belong to the partner."""
+
     voyageId: str
-    officialDeparture: str
-    officialTotalNm: int
     computedRouteNm: int
-    gapNm: int
-    officialSource: str
     routerSource: str
 
 
 class Leg(BaseModel):
     index: int
-    departIso: AwareDatetime
-    arriveIso: AwareDatetime
     legNm: int
     zees: list[Any] = []
     ampCount: int | None = None
@@ -155,14 +155,9 @@ def _assemble_route(
 
     if (
         cursor != len(segments)
-        or [leg.plan.index for leg in legs] != list(range(16))
-        or any(a.plan.arriveIso > b.plan.departIso for a, b in pairwise(legs))
-        or any(leg.plan.departIso >= leg.plan.arriveIso or leg.plan.legNm <= 0 for leg in legs)
-        or legs[0].plan.departIso.date().isoformat() != summary.officialDeparture
-        or summary.officialDeparture != "2027-05-15"
-        or summary.officialTotalNm != 38747
+        or [leg.plan.index for leg in legs] != list(range(PLANNING_LEG_COUNT))
+        or any(leg.plan.legNm <= 0 for leg in legs)
         or sum(leg.plan.legNm for leg in legs) != summary.computedRouteNm
-        or summary.officialTotalNm - summary.computedRouteNm != summary.gapNm
     ):
         raise ValueError("NAVIGUIDE voyage invariants failed")
     return RouteRead(summary, legs)
@@ -222,16 +217,19 @@ class NaviguideClient:
         ):
             summary = Summary.model_validate(self._get(client, "/api/voyage/summary"))
             manifest = self._get(client, "/api/voyage/legs")
-            if manifest["voyageId"] != summary.voyageId or len(manifest["legs"]) != 16:
+            if (
+                manifest["voyageId"] != summary.voyageId
+                or len(manifest["legs"]) != PLANNING_LEG_COUNT
+            ):
                 raise ValueError("Unexpected NAVIGUIDE manifest")
             route = self._get(client, "/api/route.geojson")
             listing = sorted(manifest["legs"], key=lambda leg: leg["index"])
-            if [leg["index"] for leg in listing] != list(range(16)):
+            if [leg["index"] for leg in listing] != list(range(PLANNING_LEG_COUNT)):
                 raise ValueError("Unexpected NAVIGUIDE leg indexes")
 
             def detail(entry: dict[str, Any]) -> dict[str, Any]:
                 record = entry | self._get(client, f"/api/voyage/legs/{entry['index']}")
-                for key in ("index", "from", "to", "departIso", "arriveIso", "legNm"):
+                for key in ("index", "from", "to", "legNm"):
                     if record[key] != entry[key]:
                         raise ValueError("NAVIGUIDE leg detail differs from the manifest")
                 return record

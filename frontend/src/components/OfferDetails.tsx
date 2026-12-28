@@ -31,6 +31,7 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
   const { t, money, date, count } = useI18n();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const seatBooking = offer.offer_type === "voyage_leg" || offer.offer_type === "cabin";
+  const expedition = offer.catalog_kind === "expedition";
   const costSharing = offer.legal_mode === "co_navigation";
   const suppliedProfessional = offer.offer_type === "skippered_charter" || offer.offer_type === "voyage_leg";
   const { vessel, commercial_verification: verification } = offer;
@@ -44,21 +45,29 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
       )}
       {offer.catalog_kind === "example" && <p className="meta">{t("details.demoListing")}</p>}
       {offer.price_on_request && <p className="meta" data-testid="price-on-request">{t("price.onRequest")}</p>}
-      {offer.price_on_request && <p className="meta">{t("details.expeditionNote")}</p>}
       {offer.price_source && <p className="meta" data-testid="price-source">{offer.price_source}</p>}
       {!offer.is_active && <p role="status">{t("details.inactive")}</p>}
-      <p>{t(`details.product.${offer.offer_type}`)}</p>
-      <p>{offer.description || t("details.noDescription")}</p>
+      {expedition ? (
+        <>
+          <p>{t("berry.facts")}</p>
+          <p className="meta">{t("map.route")}. {t("details.expeditionNote")}</p>
+        </>
+      ) : (
+        <>
+          <p>{t(`details.product.${offer.offer_type}`)}</p>
+          <p>{offer.description || t("details.noDescription")}</p>
+        </>
+      )}
       <dl className="facts">
         <dt>{seatBooking ? t("details.origin") : t("details.homePort")}</dt><dd>{port(offer.origin_port_id)}</dd>
         <dt>{t("details.destination")}</dt><dd>{offer.dest_port_id ? port(offer.dest_port_id) : t("common.unspecified")}</dd>
-        {vessel && <>
+        {!expedition && vessel && <>
           <dt>{t("details.vessel")}</dt><dd>{t("details.vesselFlag", { name: vessel.name, flag: vessel.flag_state })}</dd>
           {vessel.length_m !== null && <><dt>{t("details.length")}</dt><dd>{t("details.lengthValue", { value: count(vessel.length_m) })}</dd></>}
           {vessel.cabins !== null && <><dt>{t("details.cabins")}</dt><dd>{count(vessel.cabins)}</dd></>}
           {vessel.capacity !== null && <><dt>{t("details.capacity")}</dt><dd>{t("details.capacityValue", { count: count(vessel.capacity) })}</dd></>}
         </>}
-        {seatBooking ? (
+        {!expedition && (seatBooking ? (
           <>
             <dt>{t("details.departure")}</dt><dd>{date(leg?.departure_at ?? null)}</dd>
             <dt>{t("details.arrival")}</dt><dd>{date(leg?.arrival_eta ?? null)}</dd>
@@ -67,7 +76,7 @@ export function OfferDetails({ offer, ports, leg, compliance, price, token, onMe
           </>
         ) : (
           <><dt>{t("details.rentalAvailability")}</dt><dd>{t("details.rentalHint")}</dd></>
-        )}
+        ))}
       </dl>
       <LegalModeNotice mode={offer.legal_mode} />
       {costSharing && (

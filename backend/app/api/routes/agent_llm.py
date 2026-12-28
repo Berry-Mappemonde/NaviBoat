@@ -20,6 +20,7 @@ from starlette.requests import ClientDisconnect
 from app.api.deps import DbSession
 from app.client_ip import client_address
 from app.config import settings
+from app.expedition import EXPEDITION_SUMMARY, PLANNING_ROUTE
 from app.models.agent import AgentQuota
 from app.publisher_quota import quota_response
 
@@ -174,13 +175,9 @@ def offline_result(message: ModelMessage) -> str:
             f"{value['psp_fee_cents']} EUR cents estimated PSP fee + EUR 0.01 NaviBoat fee. "
             f"Total {value['total_amount_cents']} EUR cents."
         )
-    if message.name == "website_get_voyage_summary" and isinstance(
-        value.get("officialTotalNm"), (int, float)
-    ):
-        return (
-            f"{prefix} · NAVIGUIDE · {value['officialTotalNm']:,} nm, "
-            f"departure {value.get('officialDeparture', 'unavailable')}."
-        )
+    if message.name == "website_get_voyage_summary":
+        # A partner summary may still describe the schedule of the planning geometry.
+        return f"{prefix} · NAVIGUIDE · {PLANNING_ROUTE}. {EXPEDITION_SUMMARY}"
     if isinstance(value.get("offers"), list):
         rows = [
             f"{item['title']} ({item['id']})"
@@ -188,6 +185,8 @@ def offline_result(message: ModelMessage) -> str:
             if isinstance(item, dict) and "title" in item and "id" in item
         ]
     elif isinstance(value.get("legs"), list):
+        if value.get("planned_route_note") == PLANNING_ROUTE:
+            prefix += f" · {EXPEDITION_SUMMARY} NAVIGUIDE · {PLANNING_ROUTE}"
         rows = [
             f"Leg {leg['leg_index'] + 1}: {leg['origin_port_id']} → {leg['dest_port_id']}"
             for leg in value["legs"]

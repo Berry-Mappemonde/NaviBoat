@@ -6,7 +6,7 @@ import type { Offer, VoyageLeg } from "./api";
 
 const byPort = new Map(ports.map(port => [port.id, port]));
 const offers = [bareboat, legOffer];
-const legs = indexLegs([berry]);
+const legs = indexLegs([{ ...berry, legs: [leg] }]);
 
 describe("catalogue filtering", () => {
   it("covers the five permitted type and mode combinations", () => {
@@ -36,12 +36,12 @@ describe("catalogue filtering", () => {
   });
 
   it("includes overlap on the source calendar date at either endpoint", () => {
-    expect(formatDate(leg.departure_at)).toBe("15 May 2027");
+    expect(formatDate(leg.departure_at)).toBe("17 May 2027");
     expect(formatDate(leg.arrival_eta)).toBe("20 May 2027");
-    for (const date of ["2027-05-15", "2027-05-20"]) {
+    for (const date of ["2027-05-17", "2027-05-20"]) {
       expect(filterOffers(offers, { ...emptyFilters, start: date, end: date }, byPort, legs)).toEqual([legOffer]);
     }
-    expect(filterOffers(offers, { ...emptyFilters, end: "2027-05-14" }, byPort, legs)).toEqual([]);
+    expect(filterOffers(offers, { ...emptyFilters, end: "2027-05-16" }, byPort, legs)).toEqual([]);
     expect(filterOffers(offers, { ...emptyFilters, start: "2027-05-21" }, byPort, legs)).toEqual([]);
   });
 
@@ -55,6 +55,14 @@ describe("catalogue filtering", () => {
     }
   });
 
+  it("excludes expedition enquiries even if a saved leg still has dates and berths", () => {
+    const enquiry = { ...legOffer, catalog_kind: "expedition", price_on_request: true } as const;
+    expect(filterOffers([enquiry], emptyFilters, byPort, legs)).toEqual([enquiry]);
+    for (const filter of [{ start: "2027-05-17" }, { berths: "1" }]) {
+      expect(filterOffers([enquiry], { ...emptyFilters, ...filter }, byPort, legs)).toEqual([]);
+    }
+  });
+
   it("retains segment identity when the first leg has a missing origin", () => {
     const missing: VoyageLeg = { ...leg, id: "missing-leg", origin_port_id: "missing-port" };
     const line = legGeometry([missing, leg], byPort);
@@ -64,7 +72,7 @@ describe("catalogue filtering", () => {
 
 describe("filter validation and navigation state", () => {
   it("rejects reversed dates, nonexistent dates, and nonpositive, unsafe or fractional counts", () => {
-    expect(filterErrors({ ...emptyFilters, start: "2027-05-20", end: "2027-05-15" }).dates).toContain("Start date");
+    expect(filterErrors({ ...emptyFilters, start: "2027-05-20", end: "2027-05-17" }).dates).toContain("Start date");
     expect(filterErrors({ ...emptyFilters, start: "2027-02-29" }).dates).toContain("valid calendar");
     for (const berths of ["0", "-2", "1.5", "1e2", "9007199254740992"]) {
       expect(filterErrors({ ...emptyFilters, berths }).berths).toContain("positive whole number");
@@ -72,7 +80,7 @@ describe("filter validation and navigation state", () => {
   });
 
   it("round-trips a Berry selection and encoded filters, and validates external URLs", () => {
-    const query = "?view=berry&offer=id%20%26%20%23&leg=leg-one&type=voyage_leg&mode=co_navigation&area=C%C3%A1diz&start=2027-05-15&berths=3";
+    const query = "?view=berry&offer=id%20%26%20%23&leg=leg-one&type=voyage_leg&mode=co_navigation&area=C%C3%A1diz&start=2027-05-17&berths=3";
     const state = readLocation(query);
     expect(state).toMatchObject({ view: "berry", offerId: "id & #", legId: "leg-one", filters: { area: "Cádiz", berths: "3" } });
     expect(readLocation(writeLocation(state))).toEqual(state);

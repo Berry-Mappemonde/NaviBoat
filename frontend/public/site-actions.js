@@ -11,10 +11,13 @@ const read = (name, description, inputSchema, execute) => ({
   name, description, inputSchema, execute, effect: "read", timeoutMs: 12000,
 });
 const fields = (record, keys) => Object.fromEntries(keys.map(key => [key, record[key]]));
-const offerSummary = offer => fields(offer, [
-  "id", "title", "offer_type", "legal_mode", "currency", "base_amount_cents",
-  "origin_port_id", "dest_port_id", "voyage_id", "voyage_leg_id",
-]);
+const offerSummary = offer => ({
+  ...fields(offer, [
+    "id", "title", "offer_type", "legal_mode", "currency", "origin_port_id", "dest_port_id",
+    "voyage_id", "voyage_leg_id", "catalog_kind", "price_on_request",
+  ]),
+  base_amount_cents: offer.price_on_request ? null : offer.base_amount_cents,
+});
 
 class ApiRefusal extends Error {}
 
@@ -61,6 +64,7 @@ async function getOffer(offerId, signal) {
 }
 
 async function quote(offer, seatCount, signal) {
+  if (offer.price_on_request) throw new ApiRefusal("Price on request. Availability is unconfirmed.");
   const wholeBoat = ["bareboat", "skippered_charter"].includes(offer.offer_type);
   if (wholeBoat && seatCount !== 1) throw new ApiRefusal("Whole-boat quotes use a quantity of one.");
   const base = offer.checkout_base_amount_cents * seatCount;
@@ -78,6 +82,20 @@ async function quote(offer, seatCount, signal) {
     refundable_deposit_cents: offer.deposit_amount_cents };
 }
 
+// The partner owns the line geometry. Only the association can confirm expedition facts.
+// Keep the partner's old headline, schedule and crew out of both inference routes.
+export async function planningSummary(partner, signal) {
+  if (!partner || partner.ok === false) return partner;
+  const voyage = await api("/api/voyages/showcase/berry-mappemonde", { signal });
+  return {
+    planned_route_note: voyage.planned_route_note,
+    routed_distance_nm: partner.computedRouteNm,
+    routed_distance_nm_label: "Length of the illustrative route on the map, in nautical miles",
+    naviboat_expedition_summary: voyage.expedition_summary,
+    planned_stopovers: voyage.planned_stopovers,
+  };
+}
+
 export const readActions = [
   read("search_offers", "Find active offers, optionally by legal mode, type or title. Results include public offer IDs.",
     schema({ legal_mode: mode, offer_type: { type: "string",
@@ -93,20 +111,24 @@ export const readActions = [
     async ({ offer_id }, { signal }) => {
       const offer = await getOffer(offer_id, signal);
       return { ...offerSummary(offer), ...fields(offer, [
-        "description", "checkout_base_amount_cents", "daily_cost_cap_per_person_cents",
+        "description", "daily_cost_cap_per_person_cents",
         "skipper_equal_share", "zero_profit_acknowledged", "deposit_amount_cents",
-      ]), demo_eligible: offer.has_host === false };
+      ]),
+      checkout_base_amount_cents: offer.price_on_request ? null : offer.checkout_base_amount_cents,
+      demo_eligible: offer.has_host === false && !offer.price_on_request };
     }),
   read("check_compliance", "Read NaviBoat’s structural compliance result for an offer. This is not legal advice.",
     schema({ offer_id: id }, ["offer_id"]),
     async ({ offer_id }, { signal }) => api(`${offerPath(offer_id)}/compliance`, { signal })),
-  read("list_voyage_legs", "Read published leg dates, distances and berths. Defaults to the Berry-Mappemonde showcase.",
+  read("list_voyage_legs", "Read leg details. The default Berry-Mappemonde showcase uses an illustrative planning route with no confirmed dates or availability.",
     schema({ voyage_id: id, offset: integer(0, 10000), limit: integer(1, 50) }),
     async ({ voyage_id, offset = 0, limit = 20 }, { signal }) => {
       if (voyage_id && !/^[a-zA-Z0-9_:-]+$/.test(voyage_id)) throw new ApiRefusal("Use a published voyage ID.");
       const voyage = await api(`/api/voyages/${voyage_id || "showcase/berry-mappemonde"}`, { signal });
       return { voyage_id: voyage.id, title: voyage.title, degraded: voyage.degraded,
-        degraded_reason: voyage.degraded_reason, total_legs: voyage.legs.length,
+        degraded_reason: voyage.degraded_reason, planned_route_note: voyage.planned_route_note,
+        expedition_summary: voyage.expedition_summary, planned_stopovers: voyage.planned_stopovers,
+        ...(voyage.expedition_summary ? {} : { total_legs: voyage.legs.length }),
         partner_sites: { naviguide_partner: "https://api.naviguide.fr/",
           blue_intelligence_partner: "https://api.blueintelligence.online/" },
         legs: voyage.legs.slice(offset, offset + limit).map(({ route: _route, ...leg }) => leg) };

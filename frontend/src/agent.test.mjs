@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 
 const load = createRequire(import.meta.url);
-const { readActions, demoAction } = load("../public/site-actions.js");
+const { readActions, demoAction, planningSummary } = load("../public/site-actions.js");
 const { registerActions: registerBridge } = load("../public/bridge/bridge-actions.js");
 const { selectTopRouter, selectPeerRouter } = load("../public/runtime/engine.js");
 const { visibleRouterError } = load("../public/router-error.js");
@@ -55,6 +55,43 @@ describe("NaviBoat agent publication", () => {
       callerOrigins: manifest.allowed_peers,
       confirmsInWindow: true,
     });
+  });
+
+  it("keeps expedition enquiries out of quotes and demo availability", async () => {
+    const enquiry = { id: "offer-berry-leg-01", catalog_kind: "expedition", has_host: false,
+      price_on_request: true, base_amount_cents: 0, checkout_base_amount_cents: 0 };
+    const fetch = vi.fn(async () => Response.json(enquiry));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const get = readActions.find(action => action.name === "get_offer");
+      const quote = readActions.find(action => action.name === "quote_price");
+      const args = { offer_id: enquiry.id, seats_requested: 1 };
+      expect(await get.execute(args, context)).toMatchObject({
+        price_on_request: true, demo_eligible: false, base_amount_cents: null, checkout_base_amount_cents: null,
+      });
+      await expect(quote.execute(args, context)).rejects.toThrow("Price on request");
+      expect(fetch.mock.calls).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the planning distance separate from expedition facts in model requests", async () => {
+    const voyage = { planned_route_note: "illustrative planning route", planned_stopovers: 17,
+      expedition_summary: "No date has been set." };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(voyage)));
+    try {
+      const summary = await planningSummary({
+        computedRouteNm: 38624, officialTotalNm: 100, officialDeparture: "2030-01-01", crewSize: 8,
+      });
+      expect(summary).toEqual({
+        planned_route_note: voyage.planned_route_note, routed_distance_nm: 38624,
+        routed_distance_nm_label: "Length of the illustrative route on the map, in nautical miles",
+        naviboat_expedition_summary: voyage.expedition_summary, planned_stopovers: 17,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("uses API cents and the checkout price basis for the requested number of seats", async () => {

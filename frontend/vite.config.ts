@@ -38,6 +38,9 @@ function securityPolicy(): Plugin {
 export default defineConfig({
   plugins: [react(), securityPolicy()],
   server: {
+    // Vite's default CORS middleware can replace "*" with the requesting localhost origin
+    // on GET after our artifact middleware has already answered OPTIONS. Preview inherits this.
+    cors: false,
     port: 5173,
     proxy: {
       "/api": {

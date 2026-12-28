@@ -1,6 +1,18 @@
 # NaviBoat
 
-NaviBoat is a map-first marketplace for bareboat rentals, skippered charters, cabins and individual legs of multi-stop voyages. The Berry-Mappemonde showcase publishes the expedition’s official **38,747 nautical miles**, **15 May 2027** departure and **crew of six** on a **Leopard 46**. Those 16 stages, dates and ports come from the NAVIGUIDE partner route. Crew berths and cabins on that route are real expedition offers with **no published tariff** (« sur demande » / on request). The other catalogue cards are labelled **Example**: their euro amounts are illustrations, and a deposit inside the published €1,000–€3,000 range cites Click&Boat help (22 Apr 2022) via [the MVP brief](docs/cahier-des-charges-mvp.md). PSP fees and the simulated payment flow stay demonstration data.
+NaviBoat is a map-first marketplace for bareboat rentals, skippered charters, cabins and individual legs of multi-stop voyages.
+
+## Berry-Mappemonde
+
+The Berry-Mappemonde expedition plans 17 stopovers over approximately 39,300 nautical miles. No vessel has been acquired yet. The expedition will depart after a vessel is acquired. No date has been set. Crew berths and cabins are priced on request.
+
+L'expédition Berry-Mappemonde prévoit 17 escales sur environ 39 300 milles marins. Aucun bateau n'a encore été acquis. Le départ aura lieu après l'acquisition du bateau. Aucune date n'est fixée. Places d'équipier et cabines sur demande, sans tarif publié.
+
+The NAVIGUIDE map shows an **illustrative planning route**. The 32 expedition listings are enquiries only. No availability is confirmed.
+
+La carte NAVIGUIDE présente un **tracé de planification illustratif**. Les 32 annonces de l'expédition sont sur demande. Aucune disponibilité n'est confirmée.
+
+The other catalogue cards are labelled **Example**: their euro amounts are illustrations, and a deposit inside the published €1,000–€3,000 range cites Click&Boat help (22 Apr 2022) via [the MVP brief](docs/cahier-des-charges-mvp.md). PSP fees and the simulated payment flow stay demonstration data.
 
 ## Architecture
 
@@ -10,7 +22,7 @@ NaviBoat is a map-first marketplace for bareboat rentals, skippered charters, ca
 | API and storage | FastAPI, SQLAlchemy and Alembic. PostgreSQL/PostGIS stores transactional and geospatial data in production. SQLite supports local development. PostGIS viewport queries and vector tiles serve catalogue and map overlays. |
 | Identity and trust | JWT accounts and role checks cover publishers, guests and compliance reviewers. Owners attach vessel, professional skipper and insurance evidence. Booking participants sign contracts, record condition photos, exchange messages and submit separate reviews. |
 | Ledger | Prices, PSP fees, deposits, cash-box entries, escrow movements and invoices use integer cents. The launch quote adds the estimated PSP cost and **EUR 0.01** to the booking amount. The payment adapter and escrow used in the challenge are simulated. |
-| Partner data | Blue Intelligence provides read-only marina, port-of-entry and EEZ data. NAVIGUIDE provides the read-only showcase route and official voyage metadata. NaviBoat has a bundled route snapshot for degraded operation. |
+| Partner data | Blue Intelligence provides read-only marina, port-of-entry and EEZ data. NaviBoat reads the illustrative planning route from NAVIGUIDE. The association supplies the expedition facts. NaviBoat has a bundled route snapshot for degraded operation. |
 | Agentic layer | Open Agentic Web Challenge (OAWC) MVP Profile 0.2. The static manifest publishes the network, named peers and site actions. The browser runs the local graph, requires consent before calling either named partner and asks for approval before a demo reservation. |
 
 **Mode A · co-navigation.** The skipper pays an equal share. The ship’s cash box keeps a capped per-person daily contribution, with zero profit and no deposit. A settlement records actual shared costs and any regularization. Documentation and API responses flag Mode A explicitly.
@@ -43,7 +55,7 @@ To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`
 
 ## How to test without an API key
 
-1. **Browse the marketplace.** In **Explore**, select an offer type and apply filters on the map. Open **Berry-Mappemonde** to explore the voyage legs. On a listing, open **Booking simulation** and choose seats or rental dates. The quote shows the amount, estimated PSP fee and EUR 0.01 NaviBoat fee. Mode B lists the separate simulated deposit. The simulation supports capture, arrival, payout and applicable invoice or cash-box steps.
+1. **Browse the marketplace.** In **Explore**, select an offer type and apply filters on the map. Open **Berry-Mappemonde** to explore the illustrative planning route. On an **Example** listing, open **Booking simulation** and choose seats or rental dates. The quote shows the amount, estimated PSP fee and EUR 0.01 NaviBoat fee. Mode B lists the separate simulated deposit. The simulation supports capture, arrival, payout and applicable invoice or cash-box steps.
 2. **Try the participant workflow.** Register a free guest account before booking. The guest and owner accounts use ordinary NaviBoat sign-in for signatures, messaging, condition reports and reviews. Create a disposable PostgreSQL/PostGIS database named `naviboat_p7_browser_<suffix>`, migrate and seed it, then run `PYTHONPATH=. python tests/fixtures/p7_browser.py` from `backend/` with `P7_FIXTURE_RUN` and `P7_HOST_PASSWORD` set. Sign in as `p7-host-<run>@example.com` with that disposable password to confirm the owned offers and exercise the host side. The fleet publishing and reviewer setup uses local roles described in the P3 instructions. [Participant setup](docs/P7_VALIDATION.md#reproduction) · [Publishing setup](docs/P3_VALIDATION.md)
 3. **Use the Agentic Assistant.** Keep **NaviBoat-funded inference** selected. A deployed publisher sets `OTARI_API_KEY` on the API service (`NAVIBOAT_AGENT_PROVIDER_KEY` remains a fallback alias). That key spends Otari’s one-time welcome credit only: the service never tops up, and $0 is billed beyond the credit. When Otari refuses the priced model (`402` or a budget ceiling), the same request tries catalog models priced at $0, then the deterministic rules mode. The assistant states that mode in the reply and under the title. Leave Otari auto top-up off. With no server key, the rules mode handles local site actions and the partner demo using the same in-browser consent and booking review. The visitor needs no API key and pays no fee for these simulations. When the site’s own request allowance is used up, the chat shows a plain-text message asking the visitor to add their own Otari key. A visitor key stays in the browser and is sent only to `https://api.otari.ai/api/v1`, never to the NaviBoat API.
 4. **Try the deterministic commands.** Enter a command and let its turn complete before sending the next one.
@@ -51,7 +63,7 @@ To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`
    | Command | Site action |
    | --- | --- |
    | `Search Mode A voyage legs` or `Search Mode B bareboats` | Search the active catalogue and return offer IDs. |
-   | `Get offer offer-berry-leg-01` | Read a real expedition crew berth. Its price is on request. |
+   | `Get offer offer-berry-leg-01` | Read an expedition crew berth enquiry. Price is on request and availability is unconfirmed. |
    | `List voyage legs` and `Read port port-lorient` | Read the showcase and map context. |
    | `Check compliance for offer-berry-leg-01` | Read the structural checks for that expedition berth. |
    | `Quote offer-leg-med-modea for 1 seat` | Read the integer-cent quote of the labelled example Mode A leg. |
@@ -115,14 +127,14 @@ Set these environment variables in the Render dashboard. Never put `OTARI_API_KE
 
 A free web service spins down after 15 minutes without traffic. The next request can take about a minute while it starts. Open `https://naviboat-api.onrender.com/api/health` before a demo. The workspace includes 750 free instance hours per month. Do not add a card to lift a limit.
 
-The free web service has no persistent disk. SQLite is wiped on spin-down or restart, and the next boot inserts the catalogue again. The seed only inserts a missing row: it does not rewrite a price, a title, a berth count or a booking that is already stored. That protection applies only while the database file still exists. To keep offers and reservations, set `NAVIBOAT_DATABASE_URL` in the Render dashboard (never in git). When the URL is PostgreSQL, startup runs Alembic before it seeds.
+The free web service has no persistent disk. SQLite is wiped on spin-down or restart, and the next boot inserts the catalogue again. The seed adds missing listings and refreshes the original expedition descriptions. It preserves existing prices, edited titles, inventory and bookings. That protection applies only while the database file still exists. To keep offers and reservations, set `NAVIBOAT_DATABASE_URL` in the Render dashboard (never in git). When the URL is PostgreSQL, startup runs Alembic before it seeds.
 
 Two free choices, neither of which this change creates or pays for:
 
 - **Render Postgres Free**, in the same account and region as the API. Use the internal database URL. It is the smallest dashboard step. The published free plan (checked 7 Dec 2026) is 1 GB, one database per workspace, and it expires 30 days after creation. A database created on 7 Dec 2026 becomes inaccessible around 6 Jan 2027, before the 11 Jan 2027 submission and the judging window through 18 Jan 2027. There is a 14-day grace to upgrade; after that the data is deleted. This plan has no backups.
 - **Neon or Supabase free Postgres**, if the catalogue must still be there after those 30 days. Paste that provider’s TLS connection URL (`sslmode=require` is kept). The API rewrites `postgres://` and `postgresql://` to the `postgresql+psycopg` driver.
 
-An already-populated SQLite database that still has the old priced Berry rows will keep those rows, because the seed does not overwrite them. The live free service loses that file on restart, so the next boot is a fresh catalogue: 16 crew berths and 16 cabins on request, plus the six labelled examples.
+A fresh catalogue contains 38 listings. The 32 expedition listings have `price_on_request` set. The six **Example** listings support simulated checkout. The public expedition responses keep dates, crew size and berth counts null even when reading a saved route.
 
 The production frontend build calls `https://naviboat-api.onrender.com` unless `VITE_NAVIBOAT_API_ORIGIN` is set. Local `npm run dev` keeps relative `/api` and the Vite proxy. After this change is on `main`, let the static site rebuild so the manifest and scripts use the API origin.
 
@@ -144,6 +156,12 @@ API process settings:
 | `NAVIBOAT_CORS_ORIGINS` | Comma-separated browser origins for catalogue reads and the assistant proxy. The default includes `http://localhost:5173`, `http://127.0.0.1:5173` and `https://naviboat.onrender.com`. Public health and agent artifacts allow credential-free cross-origin reads. |
 | `FORWARDED_ALLOW_IPS` | Comma-separated proxy addresses, or `*`, whose appended `X-Forwarded-For` hop is the visitor address. Unset, the direct peer is used. |
 | `VITE_NAVIBOAT_API_ORIGIN` | Frontend build origin for `/api`. Unset, a production build uses `https://naviboat-api.onrender.com`. Unset during `npm run dev`, calls stay relative. |
+
+### Cross-origin agent discovery
+
+For the free setup, use the [API manifest](https://naviboat-api.onrender.com/agent-manifest.json) and its [same-origin graph](https://naviboat-api.onrender.com/naviboat.network.json). Check the pair with `scripts/verify_partners.sh https://naviboat-api.onrender.com/naviboat`. Both GET and a browser preflight OPTIONS must return exactly one `Access-Control-Allow-Origin: *` without credentials.
+
+FastAPI, the Nginx template and Vite handle these requests directly. A static host can answer OPTIONS before the application runs. If the site hostname is used for discovery, it must serve both methods with the same headers on the manifest and graph. Check that hostname separately before publishing its network URL.
 
 Run `scripts/verify_partners.sh` when the named partner APIs are deployed. It uses TLS-verified GET and OPTIONS requests and checks the manifest, wildcard CORS, published graph and front agent. It reports the local DNS result for each host.
 

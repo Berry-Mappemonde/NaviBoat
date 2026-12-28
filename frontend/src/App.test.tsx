@@ -81,8 +81,9 @@ it("keeps detail reads independent of catalogue filters when selecting a Berry l
   const legDetail = within(await screen.findByRole("region", { name: "Leg detail" }));
   expect(legDetail.getByText("Contact the port")).toBeVisible();
   expect(legDetail.getByText("Unavailable from NAVIGUIDE")).toBeVisible();
-  expect(screen.getByText("38,624 nm")).toBeVisible();
-  expect(screen.getByText("123 nm")).toBeVisible();
+  expect(screen.getByText(berry.expedition_summary!)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "NAVIGUIDE · illustrative planning route" })).toBeVisible();
+  expect(legDetail.queryByText(/berths left/i)).toBeNull();
   expect(screen.getByText("NAVIGUIDE degraded mode")).toBeVisible();
   expect(await details().findByRole("heading", { name: "Test co-navigation leg" })).toBeVisible();
   expect(await details().findByText("€46.57")).toBeVisible();
