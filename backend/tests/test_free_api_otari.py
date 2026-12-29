@@ -4,7 +4,9 @@ from pathlib import Path
 import httpx
 from app.api.routes import agent_llm
 from app.config import Settings, settings
+from app.main import app
 from app.publisher_quota import QUOTA_MESSAGE
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 MESSAGES = {"model": "browser-model", "messages": [{"role": "user", "content": "Search offers"}]}
@@ -75,6 +77,17 @@ def _open_ingress(monkeypatch):
     monkeypatch.setattr(settings, "agent_ingress_minute_requests", 10_000)
 
 
+def _assert_exposed_route_header(response):
+    assert response.headers["access-control-allow-origin"] == STATIC_ORIGIN
+    exposed = response.headers["access-control-expose-headers"].lower().split(",")
+    assert {"x-request-id", "retry-after", "x-nsdeploy-llm-route"} <= {h.strip() for h in exposed}
+
+
+def _assert_browser_route(response, route):
+    _assert_exposed_route_header(response)
+    assert response.headers["x-nsdeploy-llm-route"] == route
+
+
 def test_keyless_request_stays_on_the_deterministic_fallback(client, monkeypatch):
     _open_ingress(monkeypatch)
     monkeypatch.delenv("OTARI_API_KEY", raising=False)
@@ -83,8 +96,7 @@ def test_keyless_request_stays_on_the_deterministic_fallback(client, monkeypatch
         "/api/agent/llm", json={**MESSAGES, "stream": False}, headers={"Origin": STATIC_ORIGIN}
     )
     assert response.status_code == 200
-    assert response.headers["x-nsdeploy-llm-route"] == "rules"
-    assert response.headers["access-control-allow-origin"] == STATIC_ORIGIN
+    _assert_browser_route(response, "rules")
     content = response.json()["choices"][0]["message"]["content"]
     assert "Deterministic rules mode" in content
     assert "Mode règles déterministe" in content
@@ -113,15 +125,25 @@ def test_browser_authorization_is_not_forwarded(client, monkeypatch):
 
     monkeypatch.setattr(agent_llm.httpx, "AsyncClient", fake_client)
     visitor = "Bearer visitor-secret"
-    refused = client.post("/api/agent/llm", json=MESSAGES, headers={"Authorization": visitor})
+    refused = client.post(
+        "/api/agent/llm",
+        json=MESSAGES,
+        headers={"Authorization": visitor, "Origin": STATIC_ORIGIN},
+    )
     assert refused.status_code == 400
     assert refused.json()["error"]["code"] == "publisher_only"
+    _assert_exposed_route_header(refused)
+    assert "x-nsdeploy-llm-route" not in refused.headers
     assert seen == []
     assert "visitor-secret" not in refused.text
 
-    accepted = client.post("/api/agent/llm/chat/completions", json={**MESSAGES, "stream": False})
+    accepted = client.post(
+        "/api/agent/llm/chat/completions",
+        json={**MESSAGES, "stream": False},
+        headers={"Origin": STATIC_ORIGIN},
+    )
     assert accepted.status_code == 200
-    assert accepted.headers["x-nsdeploy-llm-route"] == "welcome"
+    _assert_browser_route(accepted, "welcome")
     assert "Provider ready" in accepted.text
     upstream = seen[0]
     assert upstream.headers["authorization"] == "Bearer synthetic-otari-key"
@@ -162,6 +184,8 @@ def test_fallback_alias_is_used_when_otari_env_is_empty(client, monkeypatch):
 
 def test_static_origin_preflight_and_error_cors(client, monkeypatch):
     _open_ingress(monkeypatch)
+    monkeypatch.delenv("OTARI_API_KEY", raising=False)
+    monkeypatch.setattr(settings, "agent_provider_key", None)
     monkeypatch.setattr(settings, "agent_ip_minute_requests", 1)
     preflight = client.options(
         "/api/agent/llm/chat/completions",
@@ -182,18 +206,31 @@ def test_static_origin_preflight_and_error_cors(client, monkeypatch):
 
     invalid = client.post("/api/agent/llm", content=b"not-json", headers={"Origin": STATIC_ORIGIN})
     assert invalid.status_code == 400
-    assert invalid.headers["access-control-allow-origin"] == STATIC_ORIGIN
+    _assert_exposed_route_header(invalid)
+    assert "x-nsdeploy-llm-route" not in invalid.headers
 
-    assert (
-        client.post("/api/agent/llm", json=MESSAGES, headers={"Origin": STATIC_ORIGIN}).status_code
-        == 200
+    oversized = client.post(
+        "/api/agent/llm",
+        content=b"x" * (agent_llm.MAX_BODY_BYTES + 1),
+        headers={"Origin": STATIC_ORIGIN},
     )
+    assert oversized.status_code == 413
+    _assert_exposed_route_header(oversized)
+    assert "x-nsdeploy-llm-route" not in oversized.headers
+
+    stream = client.post(
+        "/api/agent/llm/chat/completions", json=MESSAGES, headers={"Origin": STATIC_ORIGIN}
+    )
+    assert stream.status_code == 200
+    assert stream.headers["content-type"].startswith("text/event-stream")
+    _assert_browser_route(stream, "rules")
     limited = client.post("/api/agent/llm", json=MESSAGES, headers={"Origin": STATIC_ORIGIN})
     assert limited.status_code == 429
+    _assert_exposed_route_header(limited)
+    assert "x-nsdeploy-llm-route" not in limited.headers
     assert limited.headers["content-type"].startswith("text/plain")
     assert limited.text == QUOTA_MESSAGE
     assert "add your own Otari key" in limited.text
-    assert limited.headers["access-control-allow-origin"] == STATIC_ORIGIN
     assert int(limited.headers["retry-after"]) > 0
 
 
@@ -320,9 +357,11 @@ def test_exhausted_welcome_credit_falls_back_to_a_free_model(client, monkeypatch
     assert seen == []
     assert "visitor-secret" not in refused.text
 
-    accepted = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
+    accepted = client.post(
+        "/api/agent/llm", json={**MESSAGES, "stream": False}, headers={"Origin": STATIC_ORIGIN}
+    )
     assert accepted.status_code == 200
-    assert accepted.headers["x-nsdeploy-llm-route"] == "free"
+    _assert_browser_route(accepted, "free")
     assert accepted.json()["model"] == "quota/free-model"
     assert accepted.json()["choices"][0]["message"]["content"] == "Free quota ready"
     assert "billing_url" not in accepted.text
@@ -372,8 +411,10 @@ def test_free_quota_exhausted_shows_the_rules_mode(client, monkeypatch):
     assert seen == ["alibaba/qwen3.8-flash", "quota/free-model"]
 
     seen.clear()
-    follow = client.post("/api/agent/llm", json={**MESSAGES, "stream": False})
-    assert follow.headers["x-nsdeploy-llm-route"] == "rules"
+    follow = client.post(
+        "/api/agent/llm/chat/completions", json=MESSAGES, headers={"Origin": STATIC_ORIGIN}
+    )
+    _assert_browser_route(follow, "rules")
     assert seen == ["quota/free-model"]
 
 
@@ -388,9 +429,42 @@ def test_provider_outage_does_not_close_the_welcome_credit(client, monkeypatch):
         return httpx.Response(503, text="upstream detail synthetic-otari-key")
 
     _install_provider(monkeypatch, provider)
-    response = client.post("/api/agent/llm", json=MESSAGES)
+    response = client.post("/api/agent/llm", json=MESSAGES, headers={"Origin": STATIC_ORIGIN})
     assert response.status_code == 502
+    _assert_exposed_route_header(response)
+    assert "x-nsdeploy-llm-route" not in response.headers
     assert response.json()["error"]["code"] == "upstream_unavailable"
     assert "synthetic-otari-key" not in response.text
     assert seen == ["alibaba/qwen3.8-flash"]
     assert agent_llm.welcome_credit_closed() is False
+
+
+def test_unexpected_error_stays_outside_cors_and_announces_no_mode(client, monkeypatch):
+    # FastAPI's catch-all unexpected_error handler runs outside the user middleware
+    # stack, including CORSMiddleware. This test records that real 500 behaviour:
+    # status 500, no X-Nsdeploy-LLM-Route value, and no CORS exposure headers.
+    _open_ingress(monkeypatch)
+    monkeypatch.delenv("OTARI_API_KEY", raising=False)
+    monkeypatch.setattr(settings, "agent_provider_key", None)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("synthetic unexpected failure")
+
+    monkeypatch.setattr(agent_llm, "rules_choice", boom)
+    # The shared fixture re-raises server exceptions; observe the handler response.
+    with TestClient(app, raise_server_exceptions=False) as observer:
+        response = observer.post(
+            "/api/agent/llm",
+            json={**MESSAGES, "stream": False},
+            headers={"Origin": STATIC_ORIGIN},
+        )
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal Server Error"}
+    assert "synthetic unexpected failure" not in response.text
+    assert "x-nsdeploy-llm-route" not in response.headers
+    # The handler sits outside the CORS stack, so the 500 response does not
+    # announce Access-Control-Allow-Origin or Access-Control-Expose-Headers.
+    assert "access-control-allow-origin" not in response.headers
+    assert "access-control-expose-headers" not in response.headers
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-request-id"]
