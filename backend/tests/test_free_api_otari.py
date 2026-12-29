@@ -4,7 +4,9 @@ from pathlib import Path
 import httpx
 from app.api.routes import agent_llm
 from app.config import Settings, settings
+from app.main import app
 from app.publisher_quota import QUOTA_MESSAGE
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 MESSAGES = {"model": "browser-model", "messages": [{"role": "user", "content": "Search offers"}]}
@@ -435,3 +437,34 @@ def test_provider_outage_does_not_close_the_welcome_credit(client, monkeypatch):
     assert "synthetic-otari-key" not in response.text
     assert seen == ["alibaba/qwen3.8-flash"]
     assert agent_llm.welcome_credit_closed() is False
+
+
+def test_unexpected_error_stays_outside_cors_and_announces_no_mode(client, monkeypatch):
+    # FastAPI's catch-all unexpected_error handler runs outside the user middleware
+    # stack, including CORSMiddleware. This test records that real 500 behaviour:
+    # status 500, no X-Nsdeploy-LLM-Route value, and no CORS exposure headers.
+    _open_ingress(monkeypatch)
+    monkeypatch.delenv("OTARI_API_KEY", raising=False)
+    monkeypatch.setattr(settings, "agent_provider_key", None)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("synthetic unexpected failure")
+
+    monkeypatch.setattr(agent_llm, "rules_choice", boom)
+    # The shared fixture re-raises server exceptions; observe the handler response.
+    with TestClient(app, raise_server_exceptions=False) as observer:
+        response = observer.post(
+            "/api/agent/llm",
+            json={**MESSAGES, "stream": False},
+            headers={"Origin": STATIC_ORIGIN},
+        )
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal Server Error"}
+    assert "synthetic unexpected failure" not in response.text
+    assert "x-nsdeploy-llm-route" not in response.headers
+    # The handler sits outside the CORS stack, so the 500 response does not
+    # announce Access-Control-Allow-Origin or Access-Control-Expose-Headers.
+    assert "access-control-allow-origin" not in response.headers
+    assert "access-control-expose-headers" not in response.headers
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-request-id"]
