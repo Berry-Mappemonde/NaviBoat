@@ -312,7 +312,7 @@ function Marketplace() {
     <div className="app-shell">
       <header>
         <div>
-          <h1>NaviBoat</h1>
+          <h1 className="brand"><img src="/naviboat-logo.svg" alt="" width="36" height="36" />NaviBoat</h1>
           <p>{t("app.tagline")}</p>
         </div>
         <nav aria-label={t("nav.label")} className="actions">

@@ -166,3 +166,11 @@ it("clears the old preview immediately when switching offers and ignores its lat
   expect(details().getByText("€46.57")).toBeVisible();
   expect(details().queryByText("€51.71")).toBeNull();
 });
+
+it("shows the NaviBoat logo next to its name, which screen readers hear once", async () => {
+  startApp();
+  const title = await screen.findByRole("heading", { level: 1, name: "NaviBoat" });
+  const logo = title.closest("header")?.querySelector("img");
+  expect(logo).toHaveAttribute("src", "/naviboat-logo.svg");
+  expect(logo).toHaveAttribute("alt", "");
+});
