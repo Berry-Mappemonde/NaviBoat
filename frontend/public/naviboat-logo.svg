@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">NaviBoat</title>
+  <rect width="64" height="64" rx="14" fill="#3c3cb0"/>
+  <path d="M6 53.5q6.5-5 13 0t13 0t13 0t13 0" fill="none" stroke="#f0d24a" stroke-width="4" stroke-linecap="round"/>
+  <path d="M32 50S17 36.5 17 25.5a15 15 0 0 1 30 0C47 36.5 32 50 32 50z" fill="#fff"/>
+  <path d="M30.6 13.5v18H21.5z" fill="#3c3cb0"/>
+  <path d="M33.2 17v14.5h8z" fill="#f06a5a"/>
+  <path d="M21 33.6h21.5l-2.6 3.2H23.6z" fill="#3c3cb0"/>
+</svg>
