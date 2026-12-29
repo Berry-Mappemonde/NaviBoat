@@ -259,7 +259,7 @@ export function createAssistant({ key, model, confirmPeer, reportOutcome, report
     if (!review.ok) throw new Error(review.reason);
     return reviewActions([{
       ...item,
-      description: `${review.title} · ${review.price.total_amount_cents} EUR cents. Simulated reservation. No payment.`,
+      description: review.description,
     }], "Review demo reservation");
   };
   return engine;

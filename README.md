@@ -67,7 +67,7 @@ To use PostgreSQL/PostGIS for local development, start `docker compose up -d db`
    | `List voyage legs` and `Read port port-lorient` | Read the showcase and map context. |
    | `Check compliance for offer-berry-leg-01` | Read the structural checks for that expedition berth. |
    | `Quote offer-leg-med-modea for 1 seat` | Read the integer-cent quote of the labelled example Mode A leg. |
-   | `Reserve demo offer-leg-med-modea for 1 seat` | Review and approve a simulated booking of that example. |
+   | `Reserve demo offer-leg-med-modea for 1 seat` | Open the review dialog for the Mode A **Example**. Only confirm on a disposable test instance until the [isolated simulation](docs/DEMO_OPERATIONS.md) is live. |
    | `Reserve demo offer-bareboat-split from 2027-06-01 to 2027-06-03` | Review a simulated whole-boat rental for the selected dates. |
    | `Ask NAVIGUIDE for the published expedition summary` or `Ask Blue Intelligence for the Martinique zones` | Review the public question and approve contact with the named partner. Live answers require the corresponding partner deployment. |
    | `Ask https://unlisted.example/other about the route` | See the destination refused before contact. |
@@ -96,9 +96,9 @@ Set `NAVIBOAT_DEMO_SEED_ENABLED=true` on a dedicated challenge demo database for
 
 The root [Render Blueprint](render.yaml) defines a paid stack: a Starter Nginx edge, a Starter private FastAPI service and a Basic PostgreSQL database in Frankfurt. It generates the JWT secret and supplies the database URL from the managed instance. Automatic deploys are disabled. Do not apply that Blueprint for the free challenge deployment.
 
-## Free public API
+## Free API configuration example
 
-The public site stays the free static service at [https://naviboat.onrender.com](https://naviboat.onrender.com). Catalogue and assistant calls use a second free web service, [https://naviboat-api.onrender.com](https://naviboat-api.onrender.com). [render.free.yaml](render.free.yaml) describes only that service. Render does not apply it. Create the service by hand in the dashboard. Do not rename the file to `render.yaml`.
+The [static site](https://naviboat.onrender.com) uses the [API service](https://naviboat-api.onrender.com) for catalogue and assistant requests. [render.free.yaml](render.free.yaml) illustrates a possible free API setup. Check the active service in Render before assuming a plan or storage type. Keep the free example separate from the paid root Blueprint. See [demo stock, persistence and public discovery](docs/DEMO_OPERATIONS.md).
 
 | Setting | Value |
 | --- | --- |
@@ -135,6 +135,8 @@ Two free choices, neither of which this change creates or pays for:
 - **Neon or Supabase free Postgres**, if the catalogue must still be there after those 30 days. Paste that provider’s TLS connection URL (`sslmode=require` is kept). The API rewrites `postgres://` and `postgresql://` to the `postgresql+psycopg` driver.
 
 A fresh catalogue contains 38 listings. The 32 expedition listings have `price_on_request` set. The six **Example** listings support simulated checkout. The public expedition responses keep dates, crew size and berth counts null even when reading a saved route.
+
+The demo seed rebuilds missing examples on a fresh database. It cannot recover prior reservations, stock changes, receipts or idempotency keys after an ephemeral disk is lost.
 
 The production frontend build calls `https://naviboat-api.onrender.com` unless `VITE_NAVIBOAT_API_ORIGIN` is set. Local `npm run dev` keeps relative `/api` and the Vite proxy. After this change is on `main`, let the static site rebuild so the manifest and scripts use the API origin.
 

@@ -1,18 +1,25 @@
+import logging
 import secrets
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, OptionalBearer, OptionalUser
-from app.api.idempotency import BookingToken, IdempotentRequest, idempotent, token_hash
-from app.models.booking import Booking, EscrowAuthorization
-from app.models.enums import BookingStatus, CaptureTrigger, LegalMode, UserRole
+from app.api.idempotency import (
+    IDEMPOTENCY_WINDOW,
+    BookingToken,
+    IdempotentRequest,
+    idempotent,
+    token_hash,
+)
+from app.models.booking import Booking, EscrowAuthorization, ModeADemoReservation
+from app.models.enums import BookingStatus, CaptureTrigger, LegalMode, OfferType, UserRole
 from app.models.finance import CostShareItem, Invoice
 from app.models.offer import Offer
 from app.models.user import User
@@ -27,7 +34,8 @@ from app.services.escrow import (
     create_booking_with_escrow,
 )
 from app.services.offers import may_manage_offer
-from app.services.pricing import MAX_CENTS, price_breakdown
+from app.services.payments import simulated_payment_provider
+from app.services.pricing import MAX_CENTS, compute_price_breakdown_from_cents, price_breakdown
 from app.services.settlement import (
     add_cash_box_item,
     cash_box_items,
@@ -41,7 +49,11 @@ from app.services.validation import (
     commercial_evidence,
     instant_book_eligible,
 )
+from app.time_utils import utc_now
 
+logger = logging.getLogger(__name__)
+DEMO_RECEIPT_GRACE = timedelta(hours=24)
+DEMO_PURGE_BATCH = 50
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)]
 
@@ -252,9 +264,95 @@ def create_booking(
     return idempotent(db, request, user, lambda: _create_booking(db, body, user))
 
 
+def _lock_offer(db: Session, offer_id: str, demo_mode: LegalMode | None) -> Offer:
+    offer = db.get(Offer, offer_id, with_for_update=True, populate_existing=True)
+    if not offer or not offer.is_active:
+        raise HTTPException(404, "Offer not found")
+    if demo_mode is not None and (
+        offer.owner_id is not None
+        or offer.legal_mode != demo_mode
+        or offer.catalog_kind != "example"
+        or offer.price_on_request
+    ):
+        raise HTTPException(409, "Select a NaviBoat demo offer in the quoted legal mode.")
+    return offer
+
+
+def _reserve_mode_a_example(db: Session, body: DemoBookingIn) -> DemoBookingOut:
+    """Give each approved assistant simulation its own example departure."""
+    offer = _lock_offer(db, body.offer_id, LegalMode.co_navigation)
+    if (
+        offer.id != "offer-leg-med-modea"
+        or offer.offer_type != OfferType.voyage_leg
+        or offer.voyage_id != "voyage-med-hop"
+        or offer.voyage_leg_id != "leg-med-hop-01"
+    ):
+        raise HTTPException(409, "Select the Mode A co-navigation example.")
+    _assert_bookable(db, offer)
+    if body.start_date is not None or body.end_date is not None:
+        raise HTTPException(422, "Seat bookings use the published voyage leg dates.")
+
+    # The example has four berths, including the skipper. Shared checkout can
+    # exhaust its own seats or settle its cash box without affecting this run.
+    leg = offer.voyage_leg
+    if leg is None or body.seats_requested > min(3, leg.berths_total - 1):
+        raise HTTPException(409, "The Mode A simulation allows up to three guest seats.")
+    base = offer.checkout_base_amount_cents * body.seats_requested
+    price = compute_price_breakdown_from_cents(db, base)
+    if base <= 0 or price.psp_fee_cents < 0 or price.total_amount_cents > MAX_CENTS:
+        raise HTTPException(422, "Invalid simulated booking total.")
+    if body.expected_total_amount_cents != price.total_amount_cents:
+        raise HTTPException(409, "The checkout quote changed. Refresh the price and try again.")
+
+    booking_id = f"demo_{uuid.uuid4().hex}"
+    db.add(
+        ModeADemoReservation(
+            id=booking_id,
+            offer_id=offer.id,
+            seats=body.seats_requested,
+            total_amount_cents=price.total_amount_cents,
+            simulated_reference=simulated_payment_provider.process(
+                "authorize", booking_id, price.total_amount_cents
+            ),
+        )
+    )
+    return DemoBookingOut(
+        booking_id=booking_id,
+        offer_id=offer.id,
+        legal_mode=offer.legal_mode,
+        status=BookingStatus.confirmed,
+        total_amount_cents=price.total_amount_cents,
+    )
+
+
+def _purge_expired_demo_receipts(db: Session) -> None:
+    cutoff = utc_now() - IDEMPOTENCY_WINDOW - DEMO_RECEIPT_GRACE
+    receipt = ModeADemoReservation
+    ids = db.scalars(
+        select(receipt.id)
+        .where(receipt.created_at < cutoff)
+        .order_by(receipt.created_at, receipt.id)
+        .limit(DEMO_PURGE_BATCH)
+        .with_for_update(skip_locked=True)
+    ).all()
+    if ids:
+        db.execute(
+            delete(receipt)
+            .where(receipt.id.in_(ids), receipt.created_at < cutoff)
+            .execution_options(synchronize_session=False)
+        )
+
+
 @router.post("/demo", response_model=DemoBookingOut)
 def reserve_demo(body: DemoBookingIn, db: DbSession, request: IdempotentRequest):
+    created_mode_a = False
+
     def create() -> DemoBookingOut:
+        nonlocal created_mode_a
+        if body.legal_mode == LegalMode.co_navigation:
+            receipt = _reserve_mode_a_example(db, body)
+            created_mode_a = True
+            return receipt
         booking = _create_booking(
             db,
             CreateBookingIn(
@@ -273,17 +371,21 @@ def reserve_demo(body: DemoBookingIn, db: DbSession, request: IdempotentRequest)
             total_amount_cents=booking.pricing.total_amount_cents,
         )
 
-    return idempotent(db, request, None, create)
+    response = idempotent(db, request, None, create)
+    if created_mode_a:
+        # The receipt and replay response are committed and the offer lock is released.
+        try:
+            with db.begin():
+                _purge_expired_demo_receipts(db)
+        except Exception as exc:
+            logger.warning("Mode A demo receipt cleanup failed (%s)", type(exc).__name__)
+    return response
 
 
 def _create_booking(
     db: Session, body: CreateBookingIn, user: User | None, *, demo_mode: LegalMode | None = None
 ) -> CreateBookingOut:
-    offer = db.get(Offer, body.offer_id, with_for_update=True, populate_existing=True)
-    if not offer or not offer.is_active:
-        raise HTTPException(404, "Offer not found")
-    if demo_mode is not None and (offer.owner_id is not None or offer.legal_mode != demo_mode):
-        raise HTTPException(409, "Select a NaviBoat demo offer in the quoted legal mode.")
+    offer = _lock_offer(db, body.offer_id, demo_mode)
     if body.instant_book:
         if user is None:
             raise HTTPException(401, "Sign in to use Instant Book")

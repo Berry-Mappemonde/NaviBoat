@@ -1,15 +1,14 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
 #
-# Free web service only. Render applies a repository file named render.yaml, not this
-# file. Do not rename this file to render.yaml. Do not apply the paid root Blueprint
-# (Starter web, Starter private API, Basic Postgres). Create this one service by hand.
+# Manual free web service example. This file is not linked to a Blueprint.
+# Keep it separate from the paid stack in render.yaml. Verify live settings in Render.
 #
 # Name the service naviboat-api so its URL is https://naviboat-api.onrender.com.
 # A free web service has no persistent disk. SQLite is wiped on spin-down.
 # Set NAVIBOAT_DATABASE_URL in the dashboard to keep offers and bookings:
 # the internal URL of a Render Postgres Free database in this region, or a
-# Neon/Supabase TLS URL. Render Postgres Free expires 30 days after creation
-# and will not last through 18 Jan 2027. Do not put the URL in this file.
+# Neon/Supabase TLS URL. Render Postgres Free expires 30 days after creation.
+# Check the expiration against the judging window. Never commit the URL.
 # Type secret values in the Render dashboard. This file has no secret values.
 
 services:

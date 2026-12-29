@@ -18,6 +18,7 @@ from app.models.user import User
 from app.time_utils import utc_now
 
 BookingToken = Annotated[str | None, Header(alias="Booking-Token", max_length=128)]
+IDEMPOTENCY_WINDOW = timedelta(hours=24)
 
 
 def token_hash(token: str) -> str:
@@ -70,7 +71,7 @@ def idempotent(
         raise HTTPException(422, "Provide a valid JSON payload.") from exc
     digest = token_hash(canonical)
     now = utc_now()
-    expires_at = now + timedelta(hours=24)
+    expires_at = now + IDEMPOTENCY_WINDOW
     insert = postgres_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     claimed = db.execute(
         insert(IdempotencyKey)

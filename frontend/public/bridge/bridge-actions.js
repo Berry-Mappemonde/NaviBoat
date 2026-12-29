@@ -15,7 +15,7 @@ export function registerActions(registry) {
       if (!review.ok) return review;
       const allowed = await reviewActions([{
         action: demoAction.name,
-        description: `${review.title}. Simulated reservation. No payment.`,
+        description: review.description,
         origin: location.origin, effect: demoAction.effect, arguments: args,
       }], `Review demo reservation requested by ${context.callerOrigin}`);
       if (!allowed) return { ok: false, reason: "Visitor declined the demo reservation." };

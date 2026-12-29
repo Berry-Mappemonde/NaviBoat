@@ -1,6 +1,6 @@
 from app.models.agent import AgentQuota
 from app.models.audit import AuditLog
-from app.models.booking import Booking, EscrowAuthorization
+from app.models.booking import Booking, EscrowAuthorization, ModeADemoReservation
 from app.models.compliance import (
     CredentialGrant,
     Document,
@@ -37,6 +37,7 @@ __all__ = [
     "Message",
     "Review",
     "Booking",
+    "ModeADemoReservation",
     "CostShareLedger",
     "CostShareItem",
     "IdempotencyKey",
