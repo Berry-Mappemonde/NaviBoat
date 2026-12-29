@@ -40,7 +40,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Request-ID", "Retry-After"],
+    expose_headers=["X-Request-ID", "Retry-After", "X-Nsdeploy-LLM-Route"],
 )
 
 app.middleware("http")(serve_agent_artifacts)

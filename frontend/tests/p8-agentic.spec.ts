@@ -20,10 +20,14 @@ async function tool(route: Route, name: string, args: object) {
   }] }, "tool_calls");
 }
 
-async function completion(route: Route, delta: object, finish: string) {
+async function completion(route: Route, delta: object, finish: string, mode?: string) {
   const data = { model: "fixture-model", choices: [{ delta, finish_reason: finish }] };
   await route.fulfill({ contentType: "text/event-stream", headers: {
     "Access-Control-Allow-Origin": "*",
+    ...(mode && {
+      "Access-Control-Expose-Headers": "X-Nsdeploy-LLM-Route",
+      "X-Nsdeploy-LLM-Route": mode,
+    }),
   }, body: `data: ${JSON.stringify(data)}\n\ndata: [DONE]\n\n` });
 }
 
@@ -124,7 +128,35 @@ test("1 and 3 · publisher route delegates to a specialist and reads the real of
   await expect(page.getByRole("listitem").filter({ hasText: /^offers_specialist$/ })).toBeVisible();
   await expect(page.getByRole("log").getByText("Offline assistant", { exact: false })).toBeVisible();
   await expect(page.getByRole("log").getByText(firstOffer.id, { exact: false })).toBeVisible();
+  await expect(page.locator(".agent-toolbar")).toContainText("Deterministic rules mode.");
   expect(modelRequests.length).toBeGreaterThanOrEqual(4);
+});
+
+test("active mode follows the latest response and language, then switches to the visitor key", async ({ page }) => {
+  let mode = "";
+  await page.route(proxy, route => completion(route, { content: mode ? "Reply" : "No header" }, "stop", mode));
+  await launch(page);
+  const toolbar = page.locator(".agent-toolbar");
+  for (const [route, en, fr] of [
+    ["welcome", "Otari model using the welcome credit.", "Modèle Otari financé par le crédit d’accueil."],
+    ["free", "Free-quota Otari model.", "Modèle Otari à quota gratuit."],
+    ["rules", "Deterministic rules mode.", "Mode règles déterministe."],
+  ]) {
+    mode = route;
+    await send(page, "Show the current mode");
+    await expect(toolbar).toContainText(en);
+    await page.getByTestId("lang-switch-fr").press("Enter");
+    await expect(toolbar).toContainText(fr);
+    await page.getByTestId("lang-switch-en").press("Enter");
+  }
+  mode = "";
+  await send(page, "No route header");
+  await expect(page.getByRole("log").getByText("No header", { exact: true })).toBeVisible();
+  await expect(toolbar).toContainText("Otari welcome credit, then a free-quota model");
+  await useByok(page);
+  await page.getByTestId("lang-switch-fr").press("Enter");
+  await expect(toolbar).toContainText("Votre clé API Otari");
+  await expect(toolbar).not.toContainText(key);
 });
 
 test("3 · demo reservation waits for runtime approval and sends one idempotent write", async ({ page }) => {
@@ -311,10 +343,16 @@ test("7 · exposes quota and upstream failures", async ({ page }) => {
     } } });
   });
   await launch(page);
+  await page.route(proxy, route => completion(route, { content: "Ready" }, "stop", "rules"), { times: 1 });
+  const toolbar = page.locator(".agent-toolbar");
+  await send(page, "Hello");
+  await expect(toolbar).toContainText("Deterministic rules mode.");
   await send(page, "Show offers");
   await expect(page.getByRole("alert")).toContainText("usage limit");
+  await expect(toolbar).not.toContainText("Deterministic rules mode.");
   await send(page, "Try the offer search again");
   await expect(page.getByRole("alert")).toContainText("AI provider is unavailable");
+  await expect(toolbar).not.toContainText("Deterministic rules mode.");
 });
 
 test("6 · explicitly supplied private runtime context is absent from peer execution", async ({ page }) => {

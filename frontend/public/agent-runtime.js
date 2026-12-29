@@ -242,7 +242,9 @@ export function createAssistant({ key, model, confirmPeer, reportOutcome, report
   engine.reportOutcome = reportOutcome;
   engine.lastRoute = "";
   engine.trace.addEventListener("event", ({ detail }) => {
-    if (detail.kind === "model_call" && detail.routeKind) engine.lastRoute = detail.routeKind;
+    if (detail.kind === "model_call" && detail.phase === "end" && detail.status !== "error") {
+      engine.lastRoute = detail.routeKind || "";
+    }
     if (detail.kind === "composition_skip" || detail.error?.startsWith("composition cycle")) {
       reportIssue("Composition cycle refused. That network was already visited in this request.");
     } else if (detail.kind === "composition_limit") {

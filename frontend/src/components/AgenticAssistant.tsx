@@ -27,6 +27,7 @@ type Assistant = {
 };
 
 function ceilingLabel(route: string) {
+  if (route === "welcome") return "Otari model using the welcome credit. $0 billed beyond the credit." as const;
   if (route === "rules") return "Deterministic rules mode. $0 billed beyond the Otari welcome credit." as const;
   if (route === "free") return "Free-quota Otari model. $0 billed beyond the welcome credit." as const;
   return "Otari welcome credit, then a free-quota model, then deterministic rules. $0 is billed beyond the credit." as const;
@@ -95,6 +96,8 @@ export function AgenticAssistant() {
     const prompt = input.trim();
     if (busy || !prompt) return;
     setBusy(true);
+    setRoute("");
+    if (engine.current) engine.current.lastRoute = "";
     setInput("");
     setLive("");
     setEvents([]);
@@ -129,9 +132,9 @@ export function AgenticAssistant() {
         }
         if (entry.error) addError(entry.error);
         if (entry.type === "turn.completed") {
-          setRoute(engine.current?.lastRoute || "");
           const answer = entry.result?.text.trim();
           if (answer) {
+            setRoute(engine.current?.lastRoute || "");
             setMessages(previous => [...previous.slice(-23), { role: "NaviBoat", text: redact(answer) }]);
           } else {
             addError(t("The assistant reached its step limit or returned no answer."));

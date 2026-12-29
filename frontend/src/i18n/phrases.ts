@@ -29,6 +29,7 @@ export const frPhrases = {
   "Agentic Assistant": "Assistant agentique",
   "AI model settings": "Réglages du modèle d’IA",
   "NaviBoat-funded inference": "Inférence financée par NaviBoat",
+  "Otari model using the welcome credit. $0 billed beyond the credit.": "Modèle Otari financé par le crédit d’accueil. 0 $ facturé au-delà de ce crédit.",
   "Otari welcome credit, then a free-quota model, then deterministic rules. $0 is billed beyond the credit.": "Crédit d’accueil Otari, puis un modèle à quota gratuit, puis le mode règles déterministe. 0 $ facturé au-delà du crédit.",
   "Free-quota Otari model. $0 billed beyond the welcome credit.": "Modèle Otari à quota gratuit. 0 $ facturé au-delà du crédit d’accueil.",
   "Deterministic rules mode. $0 billed beyond the Otari welcome credit.": "Mode règles déterministe. 0 $ facturé au-delà du crédit d’accueil Otari.",
