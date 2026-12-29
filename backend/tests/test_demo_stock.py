@@ -1,18 +1,23 @@
 """Only the assistant Mode A example has an independent simulation per confirmation."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 from uuid import uuid4
 
 import pytest
+from app.api import idempotency
 from app.api.idempotency import RequestIdentity
+from app.api.routes import bookings
 from app.api.routes.bookings import DemoBookingIn, reserve_demo
 from app.models.booking import Booking, EscrowAuthorization, ModeADemoReservation
 from app.models.finance import CostShareItem, JournalEntry
 from app.models.offer import Offer
 from app.models.voyage import VoyageLeg
 from app.seed.run_seed import seed_catalogue
-from sqlalchemy import func, select
+from app.time_utils import utc_now
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 DEMO = "/api/bookings/demo"
@@ -38,6 +43,115 @@ def confirm(client, body, key=None):
 
 def count(db, table):
     return db.scalar(select(func.count()).select_from(table))
+
+
+def test_demo_key_expires_after_24_hours_without_sliding_on_replay(client, db_session, monkeypatch):
+    start = now = utc_now()
+    monkeypatch.setattr(idempotency, "utc_now", lambda: now)
+    monkeypatch.setattr(bookings, "utc_now", lambda: now)
+    body = quote(client)
+    first = confirm(client, body, "clock")
+    assert first.status_code == 200
+
+    now = start + timedelta(hours=24) - timedelta(seconds=1)
+    assert confirm(client, body, "clock").json() == first.json()
+    assert confirm(client, quote(client, 2), "clock").status_code == 409
+    assert count(db_session, ModeADemoReservation) == 1
+
+    now = start + timedelta(hours=24, seconds=1)
+    second = confirm(client, body, "clock")
+    assert second.status_code == 200
+    assert second.json()["booking_id"] != first.json()["booking_id"]
+    assert confirm(client, body, "clock").json() == second.json()
+    assert count(db_session, ModeADemoReservation) == 2
+
+
+def demo_receipt(receipt_id, created_at):
+    return ModeADemoReservation(
+        id=receipt_id,
+        offer_id=MODE_A,
+        seats=1,
+        total_amount_cents=3936,
+        simulated_reference=f"sim_authorize_{receipt_id}",
+        created_at=created_at,
+    )
+
+
+def test_demo_purge_is_bounded_and_respects_grace_and_stock(client, db_session, monkeypatch):
+    now = utc_now()
+    monkeypatch.setattr(bookings, "utc_now", lambda: now)
+    cutoff = now - timedelta(hours=48)
+    db_session.add_all(
+        demo_receipt(f"old-{i}", cutoff - timedelta(days=1))
+        for i in range(bookings.DEMO_PURGE_BATCH)
+    )
+    db_session.add_all(
+        [
+            demo_receipt("next", cutoff - timedelta(seconds=1)),
+            demo_receipt("boundary", cutoff),
+            demo_receipt("grace", now - timedelta(hours=25)),
+            demo_receipt("recent", now - timedelta(hours=23)),
+        ]
+    )
+    db_session.commit()
+    body = quote(client)
+    first = confirm(client, body, "purge")
+    assert first.status_code == 200
+    assert confirm(client, body, "purge").json() == first.json()
+    assert confirm(client, body | {"seats_requested": 4}).status_code == 409
+    kept = {"boundary", "grace", "recent", first.json()["booking_id"]}
+    assert set(db_session.scalars(select(ModeADemoReservation.id))) == kept | {"next"}
+
+    second = confirm(client, body)
+    assert second.status_code == 200
+    assert set(db_session.scalars(select(ModeADemoReservation.id))) == kept | {
+        second.json()["booking_id"]
+    }
+    assert db_session.get_one(VoyageLeg, LEG).berths_left == 3
+    ledger = db_session.get_one(Offer, MODE_A).cost_share_ledger
+    assert ledger.participant_count is None and ledger.settled_at is None
+    for table in (Booking, EscrowAuthorization, CostShareItem, JournalEntry):
+        assert count(db_session, table) == 0
+
+
+def test_failed_purge_rolls_back_only_cleanup(client, db_session, monkeypatch, caplog):
+    db_session.add(demo_receipt("expired", utc_now() - timedelta(days=3)))
+    db_session.commit()
+    purge = bookings._purge_expired_demo_receipts
+
+    def fail_after_delete(db):
+        purge(db)
+        assert count(db, ModeADemoReservation) == 1
+        raise SQLAlchemyError("simulated cleanup failure")
+
+    monkeypatch.setattr(bookings, "_purge_expired_demo_receipts", fail_after_delete)
+    body = quote(client)
+    response = confirm(client, body, "cleanup-failure")
+    assert response.status_code == 200
+    assert confirm(client, body, "cleanup-failure").json() == response.json()
+    assert caplog.text.count("Mode A demo receipt cleanup failed (SQLAlchemyError)") == 1
+    assert set(db_session.scalars(select(ModeADemoReservation.id))) == {
+        "expired",
+        response.json()["booking_id"],
+    }
+    assert db_session.get_one(VoyageLeg, LEG).berths_left == 3
+    assert count(db_session, CostShareItem) == count(db_session, JournalEntry) == 0
+
+
+def test_demo_purge_skips_locked_receipts(db_session):
+    engine = db_session.get_bind()
+    if engine.dialect.name != "postgresql":
+        pytest.skip("PostgreSQL row locking required")
+    expired = utc_now() - timedelta(days=3)
+    db_session.add_all([demo_receipt("locked", expired), demo_receipt("available", expired)])
+    db_session.commit()
+
+    with Session(engine) as other:
+        other.get_one(ModeADemoReservation, "locked", with_for_update=True)
+        with db_session.begin():
+            db_session.execute(text("SET LOCAL lock_timeout = '1s'"))
+            bookings._purge_expired_demo_receipts(db_session)
+        assert list(db_session.scalars(select(ModeADemoReservation.id))) == ["locked"]
 
 
 def test_video_and_jury_receipts_are_isolated_and_survive_reseed(client, db_session):

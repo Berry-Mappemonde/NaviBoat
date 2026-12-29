@@ -1,16 +1,23 @@
+import logging
 import secrets
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, OptionalBearer, OptionalUser
-from app.api.idempotency import BookingToken, IdempotentRequest, idempotent, token_hash
+from app.api.idempotency import (
+    IDEMPOTENCY_WINDOW,
+    BookingToken,
+    IdempotentRequest,
+    idempotent,
+    token_hash,
+)
 from app.models.booking import Booking, EscrowAuthorization, ModeADemoReservation
 from app.models.enums import BookingStatus, CaptureTrigger, LegalMode, OfferType, UserRole
 from app.models.finance import CostShareItem, Invoice
@@ -42,7 +49,11 @@ from app.services.validation import (
     commercial_evidence,
     instant_book_eligible,
 )
+from app.time_utils import utc_now
 
+logger = logging.getLogger(__name__)
+DEMO_RECEIPT_GRACE = timedelta(hours=24)
+DEMO_PURGE_BATCH = 50
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)]
 
@@ -314,11 +325,34 @@ def _reserve_mode_a_example(db: Session, body: DemoBookingIn) -> DemoBookingOut:
     )
 
 
+def _purge_expired_demo_receipts(db: Session) -> None:
+    cutoff = utc_now() - IDEMPOTENCY_WINDOW - DEMO_RECEIPT_GRACE
+    receipt = ModeADemoReservation
+    ids = db.scalars(
+        select(receipt.id)
+        .where(receipt.created_at < cutoff)
+        .order_by(receipt.created_at, receipt.id)
+        .limit(DEMO_PURGE_BATCH)
+        .with_for_update(skip_locked=True)
+    ).all()
+    if ids:
+        db.execute(
+            delete(receipt)
+            .where(receipt.id.in_(ids), receipt.created_at < cutoff)
+            .execution_options(synchronize_session=False)
+        )
+
+
 @router.post("/demo", response_model=DemoBookingOut)
 def reserve_demo(body: DemoBookingIn, db: DbSession, request: IdempotentRequest):
+    created_mode_a = False
+
     def create() -> DemoBookingOut:
+        nonlocal created_mode_a
         if body.legal_mode == LegalMode.co_navigation:
-            return _reserve_mode_a_example(db, body)
+            receipt = _reserve_mode_a_example(db, body)
+            created_mode_a = True
+            return receipt
         booking = _create_booking(
             db,
             CreateBookingIn(
@@ -337,7 +371,15 @@ def reserve_demo(body: DemoBookingIn, db: DbSession, request: IdempotentRequest)
             total_amount_cents=booking.pricing.total_amount_cents,
         )
 
-    return idempotent(db, request, None, create)
+    response = idempotent(db, request, None, create)
+    if created_mode_a:
+        # The receipt and replay response are committed and the offer lock is released.
+        try:
+            with db.begin():
+                _purge_expired_demo_receipts(db)
+        except Exception as exc:
+            logger.warning("Mode A demo receipt cleanup failed (%s)", type(exc).__name__)
+    return response
 
 
 def _create_booking(

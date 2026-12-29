@@ -17,7 +17,15 @@ Once the isolated API and the matching frontend are live, the video and each jur
 | Mode B assistant example | Uses the commercial charter simulation, its availability checks, charter contract and applicable simulated deposit. A seat or rental period can be consumed. |
 | Publisher and on-request expedition listings | Ineligible for the assistant reservation action. |
 
-The server locks the offer and checks the offer identity, mode, eligibility, dates, guest count, cost cap and quoted total. A confirmed Mode A simulation writes one row in `mode_a_demo_reservations`, with a simulated authorization reference. The response and receipt commit together. Replaying an identical idempotency key and payload within 24 hours returns the original receipt. A different payload with that key is rejected. A new confirmation creates a new receipt. No public reset or cancellation endpoint is needed for these isolated receipts.
+The server locks the offer and checks the offer identity, mode, eligibility, dates, guest count, cost cap and quoted total. A confirmed Mode A simulation writes one row in `mode_a_demo_reservations`, with a simulated authorization reference. The response and receipt commit together.
+
+## Mode A receipt retention
+
+For 24 hours, repeating the same key and payload returns the original receipt. A different payload with that key returns HTTP 409. Replays do not extend the window. Once it expires, a valid confirmation with the same key creates a new receipt.
+
+Each receipt gets another 24 hours of grace for troubleshooting. After committing a new Mode A assistant confirmation, the API deletes at most 50 receipts **strictly older than 48 hours** in a separate transaction. The index on `(created_at, id)` selects the oldest receipts first. PostgreSQL skips locked rows. If cleanup fails, the API logs a warning and keeps the confirmation and its replay response. The next new confirmation can retry cleanup.
+
+Replays, rejected requests, marketplace checkout and Mode B do not trigger cleanup. Without new Mode A confirmations, older receipts may remain longer. No scheduled job runs. Cleanup only deletes rows from `mode_a_demo_reservations`. Idempotency records, shared inventory and the ship’s cash box stay untouched.
 
 Restarting against the same database preserves the receipts and previously used inventory. Seeding leaves existing shared stock and older bookings alone. An empty database starts with three shared guest seats if demo seeding is enabled. Discarding the database loses the previous receipts and replay protection. The code does not restore seats consumed before the change.
 

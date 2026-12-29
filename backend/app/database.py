@@ -50,10 +50,12 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_db() -> None:
     """SQLite dev/tests only — production schema is applied via Alembic."""
-    from app import models  # noqa: F401
+    from app.models.booking import demo_receipt_age_index
 
     if settings.database_url.startswith("sqlite"):
         Base.metadata.create_all(bind=engine)
+        # create_all skips indexes on tables that already exist.
+        demo_receipt_age_index.create(bind=engine, checkfirst=True)
 
 
 def prepare_storage() -> None:

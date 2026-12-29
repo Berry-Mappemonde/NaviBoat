@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     false,
@@ -33,6 +34,13 @@ class ModeADemoReservation(Base):
     total_amount_cents: Mapped[int] = mapped_column(BigInteger)
     simulated_reference: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+demo_receipt_age_index = Index(
+    "ix_mode_a_demo_reservations_created_at_id",
+    ModeADemoReservation.created_at,
+    ModeADemoReservation.id,
+)
 
 
 class Booking(Base):
